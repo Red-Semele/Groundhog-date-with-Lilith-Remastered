@@ -2331,7 +2331,7 @@ label game_start:
                                         "I doubt that other people are even playing this game if I am being honest.":
                                              n "What?..."
                                              n "Well they should!"
-                                             call interrupted_dialogue(n, _( "This game has a lot of important lessons like-"), n, _( "...I should watch my mouth, almost spoiled a few things." ))
+                                             call interrupted_dialogue(n, _( "This game has a lot of important lessons like-"), n, _( "...I should watch my mouth, almost spoiled a few things." )) from _call_interrupted_dialogue_19
                                              n "But this game is really something in my opinion. I might be biased since I know the person that made it."
                                              n "And especially since that person also makes all my dialogue..."
                                              n "But I would really love to get some more eyes on this game."
@@ -2495,7 +2495,7 @@ label Game_start2:
 
                else:
                     if persistent.name == "Fartyfarty":
-                         call interrupted_dialogue(l, _( "Hey-"), n, _( "[persistent.date] burst out into laughter." ))
+                         call interrupted_dialogue(l, _( "Hey-"), n, _( "[persistent.date] burst out into laughter." )) from _call_interrupted_dialogue_20
                          l "Fartyfarty. Hahahahaha."
                          n "Don't worry, soon it will be out of [date_pos] system."
                          n "Very soon."
@@ -2604,7 +2604,7 @@ label Game_start2:
                          jump restaurant_subfolder_enabler
 
           else:
-               call interrupted_dialogue(l, _( "Welcome back [persistent.name]! So, like I was saying before, where do you want to go-"), n, _( "[persistent.date] is silent for a moment." ))
+               call interrupted_dialogue(l, _( "Welcome back [persistent.name]! So, like I was saying before, where do you want to go-"), n, _( "[persistent.date] is silent for a moment." )) from _call_interrupted_dialogue_21
                l "Oh I'm really sorry but my little [sis_sib], [persistent.date_sis], is calling. It's probably important so I will have to hang up for a bit. I'll call you back as soon as I can okay, [persistent.name]?"
                menu:
                     "Sure, take your time, I will be here when you call back.":
@@ -2749,7 +2749,7 @@ label phone_otherPlans:
 
                                    "I know about [persistent.date_ghost]." if persistent.brother_knowledge:
                                         l "That's a pretty weird thing to bring up right now isn't it?"
-                                        call interrupted_dialogue(l, _( "I still miss [ghost_obj] very much and-"), l, _( "Hang on, how did you even know that? It's not like my family has been spreading the news ever since they moved." ))
+                                        call interrupted_dialogue(l, _( "I still miss [ghost_obj] very much and-"), l, _( "Hang on, how did you even know that? It's not like my family has been spreading the news ever since they moved." )) from _call_interrupted_dialogue_22
                                         l "Have you... Have you been stalking me?"
                                         l "I'm sorry, I have no interest in dating a stalker, don't call me again or I'll have to get the police involved."
                                         jump phone_planeDeath
@@ -5344,7 +5344,7 @@ label reunion_davidPresent:
      l "No! You seriously think you can just walk right back into their lives, into my life like nothing happened?"
      l "All because a random stranger told you that you could? Well I say you can't!"
      l "{u}You{/u} did this [persistent.date_dad]. {u}{i}You{/i}{/u} dug your own grave. {u}{i}{b}You{/b}{/i}{/u} left us behind as if we were nothing."
-     call interrupted_dialogue(d, _( "[persistent.date_nickname], please I-"), l, _( "No! Spare the air you'd waste on your meaningless words. I don't want to hear it." ))
+     call interrupted_dialogue(d, _( "[persistent.date_nickname], please I-"), l, _( "No! Spare the air you'd waste on your meaningless words. I don't want to hear it." )) from _call_interrupted_dialogue_23
      #TODO: Continue this.
 
      jump polaroidZone_narratorSlipping1

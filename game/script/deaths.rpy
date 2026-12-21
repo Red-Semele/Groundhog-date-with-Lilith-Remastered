@@ -198,7 +198,7 @@ label restaurant_deaths:
                             n "Just as [date_sub] [conj('date', 'speaks', 'speak')] those words, almost by magic you can see a waitress heading your way." #TODO: It would be funny if you could ask her not to say those words because "as by magic" the waitress appeared giving her the food she can't eat. This would not end up working but it would be a funny one-off joke.
                             if get_lilith_current_loop_memory("chinese").get("lilithKungPao", False):
                                 n "She arrives with the food, as she does you feel your stomach rumble with anticipation."
-                                call chinese_kungPaoSavoring
+                                call chinese_kungPaoSavoring from _call_chinese_kungPaoSavoring
                             else:
                                 if peking == True:
                                     n "She arrives with your double plates of Peking duck, [persistent.date] and you immediately dig in."
@@ -1681,7 +1681,7 @@ label meetTheGooseOrDev:
     menu:
         "I wanted to have a chat with you.":
             gd "Sure, ask away! I'll try to answer as best as I can."
-            call goose_chat
+            call goose_chat from _call_goose_chat
 
 label kokiri_3:
     label kokiri_death_3:
