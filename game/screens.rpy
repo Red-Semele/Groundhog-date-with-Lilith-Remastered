@@ -1,4 +1,118 @@
-﻿# --- Cinematic Textbox Shift Toggle ---
+﻿# --- Input device tracking (drives the Help screen) ---
+default last_input_device = "keyboard"
+
+init python:
+    import pygame_sdl2 as pygame
+
+    EXTRA_PROFILE_CHEAT_SEQUENCE = ("forward", "left", "back", "back", "left", "forward") #Reference to HillThorn, Burnt House shortcut
+    EXTRA_PROFILE_KEY_DIRECTIONS = {
+        pygame.K_UP: "forward",
+        pygame.K_w: "forward",
+        pygame.K_LEFT: "left",
+        pygame.K_a: "left",
+        pygame.K_DOWN: "back",
+        pygame.K_s: "back",
+    }
+
+    def input_device_from_event(ev):
+        t = ev.type
+        if t == pygame.KEYDOWN:
+            return "keyboard"
+        if t == pygame.MOUSEBUTTONDOWN:
+            return "mouse"
+        pad_events = [getattr(pygame, n) for n in ("JOYBUTTONDOWN", "CONTROLLERBUTTONDOWN", "JOYHATMOTION") if hasattr(pygame, n)]
+        if t in pad_events:
+            return "gamepad"
+        pad_axes = [getattr(pygame, n) for n in ("JOYAXISMOTION", "CONTROLLERAXISMOTION") if hasattr(pygame, n)]
+        if t in pad_axes and abs(getattr(ev, "value", 0)) > 16000:
+            return "gamepad"
+        return None
+
+    def profile_cheat_direction_from_event(ev):
+        if ev.type == pygame.KEYDOWN:
+            return EXTRA_PROFILE_KEY_DIRECTIONS.get(getattr(ev, "key", None))
+
+        if ev.type in (
+                getattr(pygame, "JOYAXISMOTION", None),
+                getattr(pygame, "CONTROLLERAXISMOTION", None)):
+            axis = getattr(ev, "axis", None)
+            value = getattr(ev, "value", 0)
+            threshold = 0.5 if abs(value) <= 1 else 16000
+            if axis == 0 and value < -threshold:
+                return "left"
+            if axis == 1 and value < -threshold:
+                return "forward"
+            if axis == 1 and value > threshold:
+                return "back"
+
+        if ev.type == getattr(pygame, "JOYHATMOTION", None):
+            x, y = getattr(ev, "value", (0, 0))
+            if y > 0:
+                return "forward"
+            if x < 0:
+                return "left"
+            if y < 0:
+                return "back"
+
+        if ev.type == getattr(pygame, "CONTROLLERBUTTONDOWN", None):
+            button_directions = {
+                getattr(pygame, "CONTROLLER_BUTTON_DPAD_UP", None): "forward",
+                getattr(pygame, "CONTROLLER_BUTTON_DPAD_LEFT", None): "left",
+                getattr(pygame, "CONTROLLER_BUTTON_DPAD_DOWN", None): "back",
+            }
+            return button_directions.get(getattr(ev, "button", None))
+
+        return None
+
+    def profile_cheat_input(ev):
+        progress = getattr(store, "_extra_profile_cheat_progress", [])
+        if not (getattr(store, "menu_notebook_open", False)
+                and getattr(store, "menu_notebook_tab", None) == "help"
+                and not bool(getattr(persistent, "extra_profiles_unlocked", False))):
+            store._extra_profile_cheat_progress = []
+            return
+
+        direction = profile_cheat_direction_from_event(ev)
+        if direction is None:
+            return
+
+        progress = list(progress)
+        progress.append(direction)
+        sequence = EXTRA_PROFILE_CHEAT_SEQUENCE
+        while progress and tuple(progress) != sequence[:len(progress)]:
+            progress.pop(0)
+
+        if tuple(progress) == sequence:
+            persistent.extra_profiles_unlocked = True
+            store._extra_profile_cheat_progress = []
+            renpy.save_persistent()
+            renpy.notify("Six profiles unlocked.")
+            renpy.restart_interaction()
+        else:
+            store._extra_profile_cheat_progress = progress
+
+    class InputDeviceWatcher(renpy.Displayable):
+        # Invisible; records which kind of input was used last without consuming the event.
+        def __init__(self, **kwargs):
+            super(InputDeviceWatcher, self).__init__(**kwargs)
+
+        def render(self, width, height, st, at):
+            return renpy.Render(0, 0)
+
+        def event(self, ev, x, y, st):
+            profile_cheat_input(ev)
+            device = input_device_from_event(ev)
+            if device is not None and device != store.last_input_device:
+                store.last_input_device = device
+                renpy.restart_interaction()
+            return None
+
+    config.overlay_screens.append("input_device_tracker")
+
+screen input_device_tracker():
+    add InputDeviceWatcher()
+
+# --- Cinematic Textbox Shift Toggle ---
 default cinematic_textbox_shift = True
 default cinematic_textbox_shift_last_size = 0
 default cinematic_textbox_shift_prev_shift = 0
@@ -7,10 +121,10 @@ default persistent.menu_choice_history = {}
 default persistent.menu_choice_history_display = {}
 default persistent.menu_choice_history_current = {}
 default persistent.menu_choice_history_loop = {}
-default persistent.inline_choices = False
 default persistent.inline_choice_grow = True
 default persistent.number_keys = False
 default persistent.auto_pick_underlined_choice = False
+define INLINE_CHOICE_BULLET_ZOOM = 0.09
 screen cinematic_bars():
     zorder 200
     $ size = cinematic_bars_state["target_size"]
@@ -366,15 +480,86 @@ style frame:
 ##
 ## https://www.renpy.org/doc/html/screen_special.html#say
 
+init python:
+    def dialogue_punctuation_pacing(what):
+        result = []
+        pending = None
+        i = 0
+        while i < len(what):
+            char = what[i]
+            if char == "{" and i + 1 < len(what) and what[i + 1] == "{":
+                token = "{{"
+                i += 2
+            elif char == "{":
+                end = what.find("}", i + 1)
+                if end == -1:
+                    token = char
+                    i += 1
+                else:
+                    token = what[i:end + 1]
+                    if token[1:-1].partition("=")[0] in ("w", "p", "nw", "fast"):
+                        pending = None
+                    result.append(token)
+                    i = end + 1
+                    continue
+            elif char in ",.!?…":
+                end = i + 1
+                while end < len(what) and what[end] in ",.!?…":
+                    end += 1
+                punctuation = what[i:end]
+                previous = what[i - 1] if i else ""
+                following = what[end] if end < len(what) else ""
+                if (punctuation in (".", ",") and previous.isdigit() and following.isdigit()) or (punctuation == "." and previous.isalpha() and following.isalpha()):
+                    result.append(punctuation)
+                    i = end
+                    continue
+                if "…" in punctuation or punctuation.count(".") >= 3:
+                    delay = 0.12
+                elif any(c in punctuation for c in ".!?"):
+                    delay = 0.2
+                else:
+                    delay = 0.35
+                pending = min(pending, delay) if pending is not None else delay
+                result.append(punctuation)
+                i = end
+                continue
+            else:
+                token = char
+                i += 1
+
+            # Slow the next visible character, leaving the punctuation visible during the pause.
+            if pending is not None and not char.isspace() and char not in "\"'”’)]}":
+                result.append("{dialogue_pause=%s}%s{/dialogue_pause}" % (pending, token))
+                pending = None
+            else:
+                result.append(token)
+        return "".join(result)
+
+    def dialogue_pause_tag(tag, argument, contents):
+        return [(renpy.TEXT_TAG, "cps=*" + argument)] + contents + [(renpy.TEXT_TAG, "/cps")]
+
+    def dialogue_pause_history(entry):
+        entry.what = renpy.filter_text_tags(entry.what, deny={"dialogue_pause"})
+
+    config.custom_text_tags["dialogue_pause"] = dialogue_pause_tag
+    config.history_callbacks.insert(0, dialogue_pause_history)
+
+    def paced_dialogue_say(who, what, *args, **kwargs):
+        if isinstance(what, str):
+            what = dialogue_punctuation_pacing(what)
+        return _original_say(who, what, *args, **kwargs)
+
 screen say(who, what, nametag=None, **kwargs):
     style_prefix "say"
+
+    if notebook_content_revealing() and what:
+        timer 0.5 action Function(notebook_finish_reveal)
 
     # Text fills the free space below first; then it climbs into the free space above (never into the torn edge, which ends ~34px below the box top) before the box grows.
     $ _say_text_top_min = 50
     $ _say_text_top_default = gui.dialogue_ypos + 18
-    $ _say_cap_box_height = int(config.screen_height * 0.92)
     $ _say_content_height = measure_dialogue_height(what, gui.dialogue_width, gui.text_size)
-    $ _say_box_height = min(_say_cap_box_height, max(gui.textbox_height, _say_text_top_min + _say_content_height + 10))
+    $ _say_box_height = dialogue_box_height(_say_content_height)
     $ _say_text_top = max(_say_text_top_min, min(_say_text_top_default, _say_box_height - 10 - _say_content_height))
 
 
@@ -394,9 +579,12 @@ screen say(who, what, nametag=None, **kwargs):
             $ duration = cinematic_bars_state["duration"]
             $ animate_shift = (prev_shift > 0 and duration > 0.0)
 
+    if what:
+        $ notebook_set_textbox_target("say", what, shift)
+
     if what is not None and what != "" and persistent.cheddar and cheddar_state["open"]:
         fixed:
-            at (textbox_shift_smooth(prev_shift, shift, duration) if animate_shift else textbox_shift_static(shift))
+            at [(textbox_shift_smooth(prev_shift, shift, duration) if animate_shift else textbox_shift_static(shift)), (notebook_ink_in if notebook_content_revealing() else notebook_ink_static)]
             use cheddar_tab_piece
 
     $ _nt = nametag_track(who, what)
@@ -404,7 +592,7 @@ screen say(who, what, nametag=None, **kwargs):
         $ _tag_render_w = int(round(202 * menu_notebook_zoom))
         $ _tag_render_h = int(round(63 * menu_notebook_zoom))
         fixed:
-            at (textbox_shift_smooth(prev_shift, shift, duration) if animate_shift else textbox_shift_static(shift))
+            at [(textbox_shift_smooth(prev_shift, shift, duration) if animate_shift else textbox_shift_static(shift)), (notebook_ink_in if notebook_content_revealing() else notebook_ink_static)]
             if _nt["swap"] and _nt["prev"] is not None:
                 use nametag_piece(_nt["prev"], nametag_color(_nt["prev"]), _tag_render_w, _tag_render_h, nametag_retract(nametag_shown(_nt["prev"]), nametag_hidden()), False)
                 use nametag_piece(who, nametag_color(who, nametag), _tag_render_w, _tag_render_h, nametag_extend(nametag_hidden(), nametag_shown(who), 0.8), True)
@@ -418,36 +606,40 @@ screen say(who, what, nametag=None, **kwargs):
             id "window"
             at (textbox_shift_smooth(prev_shift, shift, duration) if animate_shift else textbox_shift_static(shift))
             ysize _say_box_height
-            background At(Frame(Transform(Crop((0, 330, 912, 187), "gui/textbox paper unripped.png"), zoom=menu_notebook_zoom), 240, 170, 240, 40, tile=False, xsize=int(912 * menu_notebook_zoom), xalign=0.5, ysize=_say_box_height + 96, yalign=1.0), Transform(alpha=gui.textbox_alpha))
+            background notebook_textbox_background(_say_box_height)
 
-            fixed:
-                xalign 1.0
-                xoffset -300
-                yalign 0.0
-                yoffset 60 + (_say_box_height - gui.textbox_height)
-                xsize 80
-                vbox:
-                    xalign 1.0
-                    spacing 18
-                    imagebutton:
-                        idle Transform("gui/side.png", crop=(764, 380, 26, 29), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#000000"), xalign=0.5)
-                        hover Transform("gui/side.png", crop=(764, 380, 26, 29), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
-                        selected_idle Transform("gui/side.png", crop=(764, 380, 26, 29), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
-                        selected_hover Transform("gui/side.png", crop=(764, 380, 26, 29), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
-                        selected skip_is_armed()
-                        action Function(toggle_skip_armed) alternate Skip(fast=True, confirm=True)
-                    imagebutton:
-                        idle Transform("gui/side.png", crop=(764, 413, 31, 40), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#000000"), xalign=0.5)
-                        hover Transform("gui/side.png", crop=(764, 413, 31, 40), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
-                        selected Transform("gui/side.png", crop=(764, 413, 31, 40), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
-                        action ShowMenu('history')
-                    imagebutton:
-                        idle Transform("gui/side.png", crop=(764, 461, 30, 30), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#000000"), xalign=0.5)
-                        hover Transform("gui/side.png", crop=(764, 461, 30, 30), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
-                        selected Transform("gui/side.png", crop=(764, 461, 30, 30), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
-                        action ShowMenu('notebook_closed_menu')
+            use say_side_icons(_say_box_height)
 
-            text what id "what" ypos _say_text_top
+            text what id "what" ypos _say_text_top at (notebook_ink_in if notebook_content_revealing() else notebook_ink_static)
+
+screen say_side_icons(box_height):
+    fixed:
+        at (notebook_ink_in if notebook_content_revealing() else notebook_ink_static)
+        xalign 1.0
+        xoffset -300
+        yalign 0.0
+        yoffset 60 + (box_height - gui.textbox_height)
+        xsize 80
+        vbox:
+            xalign 1.0
+            spacing 18
+            imagebutton:
+                idle Transform("gui/side.png", crop=(764, 380, 26, 29), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#000000"), xalign=0.5)
+                hover Transform("gui/side.png", crop=(764, 380, 26, 29), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
+                selected_idle Transform("gui/side.png", crop=(764, 380, 26, 29), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
+                selected_hover Transform("gui/side.png", crop=(764, 380, 26, 29), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
+                selected skip_is_armed()
+                action Function(toggle_skip_armed) alternate Skip(fast=True, confirm=True)
+            imagebutton:
+                idle Transform("gui/side.png", crop=(764, 413, 31, 40), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#000000"), xalign=0.5)
+                hover Transform("gui/side.png", crop=(764, 413, 31, 40), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
+                selected Transform("gui/side.png", crop=(764, 413, 31, 40), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
+                action ShowMenu("notebook_closed_menu", initial_tab="history")
+            imagebutton:
+                idle Transform("gui/side.png", crop=(764, 461, 30, 30), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#000000"), xalign=0.5)
+                hover Transform("gui/side.png", crop=(764, 461, 30, 30), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
+                selected Transform("gui/side.png", crop=(764, 461, 30, 30), zoom=1.4, matrixcolor=ColorizeMatrix("#000000", "#2E9F53"), xalign=0.5)
+                action ShowMenu("notebook_closed_menu", initial_tab="settings")
 
 init python:
     _nametag_state = {"line": None, "who": None, "prev": None, "swap": False}
@@ -512,15 +704,33 @@ init python:
 
     _nametag_explicit = {}
 
+    def resolve_nametag_color(explicit):
+        if explicit in ("player", "real_player"):
+            color = normalize_hex_color(gui.hover_color, "#336600")
+            return color[:-2] + "39" if explicit == "real_player" else color
+        return explicit
+
     def nametag_color(who, explicit=None):
-        # Colour comes from the Character's show_nametag="#hex"; remembered so the outgoing tag keeps it.
+        # Remember the resolved color so the outgoing tag keeps it.
         name = nametag_plain(who)
         if explicit:
+            explicit = resolve_nametag_color(explicit)
             _nametag_explicit[name] = explicit
             return explicit
         if name in _nametag_explicit:
             return _nametag_explicit[name]
         return gui.hover_color
+
+    def nametag_text_color(color):
+        # Black text on light tags (white is unreadable there); white otherwise.
+        try:
+            c = Color(color)
+        except Exception:
+            return "#ffffff"
+        def lin(v):
+            return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+        lum = 0.2126 * lin(c.rgb[0]) + 0.7152 * lin(c.rgb[1]) + 0.0722 * lin(c.rgb[2])
+        return "#000000" if lum > 0.4 else "#ffffff"
 
     def nametag_track(who, what):
         # Recomputed only when the line changes, so redraws don't restart the animation.
@@ -550,40 +760,61 @@ transform nametag_extend(x_from, x_to, wait):
 screen skip_toggle_key():
     key "K_TAB" action Function(toggle_skip_armed)
 
-screen nametag_piece(name, color, w, h, anim, main):
+screen nametag_piece(name, color, w, h, anim, main, right=False):
     window:
         if main:
             id "namebox"
         style "namebox"
         at anim
-        xpos 18
+        xpos (config.screen_width - 18 - w if right else 18)
         yalign 1.0
         yoffset -100
         xsize w
         ysize h
-        background At(Transform("gui/nametag tab.png", crop=(117, 352, 202, 63), xalign=0.0, yalign=1.0, zoom=menu_notebook_zoom, matrixcolor=ColorizeMatrix("#000000", color)), Transform(alpha=gui.textbox_alpha))
+        background At(Transform("gui/nametag tab.png", crop=(117, 352, 202, 63), xalign=0.0, yalign=1.0, zoom=menu_notebook_zoom, xzoom=(-1 if right else 1), matrixcolor=ColorizeMatrix("#000000", color)), Transform(alpha=gui.textbox_alpha))
         fixed:
             xsize w
             ysize h
+            $ _nt_text_color = nametag_text_color(color)
             if main:
                 text name id "who":
                     style "say_label"
-                    xanchor 0.0
+                    color _nt_text_color
+                    xanchor (1.0 if right else 0.0)
                     yanchor 0.5
-                    xpos 24
+                    xpos (w - 24 if right else 24)
                     ypos int(round(h / 2.0))
-                    text_align 0.0
+                    text_align (1.0 if right else 0.0)
             else:
                 text name:
                     style "say_label"
-                    xanchor 0.0
+                    color _nt_text_color
+                    xanchor (1.0 if right else 0.0)
                     yanchor 0.5
-                    xpos 24
+                    xpos (w - 24 if right else 24)
                     ypos int(round(h / 2.0))
-                    text_align 0.0
+                    text_align (1.0 if right else 0.0)
 
-screen multiple_say(who, what, multiple):
-    if multiple and multiple[1] == 2:
+default interrupted_dialogue_height = 0
+
+# Pass translated strings with _(); substitutions and text tags work as in dialogue.
+label interrupted_dialogue(first_speaker, first_line, second_speaker, second_line):
+    $ _interrupted_half_width = int(352 * menu_notebook_zoom)
+    $ _interrupted_paper_left = int((config.screen_width - 912 * menu_notebook_zoom) / 2 + 114 * menu_notebook_zoom)
+    $ _interrupted_right_width = max(1, min(_interrupted_half_width - 100, config.screen_width - 380 - (_interrupted_paper_left + _interrupted_half_width + 50) - 16))
+    $ interrupted_dialogue_height = max(measure_dialogue_height(renpy.substitute(first_line), _interrupted_half_width - 100, gui.text_size), measure_dialogue_height(renpy.substitute(second_line), _interrupted_right_width, gui.text_size))
+    first_speaker "[first_line!i]{nw}{done}"
+    $ burger_interrupted_dialogue = True
+    first_speaker "[first_line!i]{fast}" (multiple=2)
+    second_speaker "[second_line!i]" (multiple=2)
+    $ burger_interrupted_dialogue = False
+    $ interrupted_dialogue_height = 0
+    return
+
+screen multiple_say(who, what, multiple, nametag=None, **kwargs):
+    if burger_interrupted_dialogue and multiple and multiple[1] == 2:
+        use burger_interrupted_say(who, what, multiple, nametag)
+    elif multiple and multiple[1] == 2:
         $ _block = int(multiple[0])
         $ _say_base_viewport_height = max(120, gui.textbox_height - gui.dialogue_ypos - 10)
         $ _say_cap_box_height = int(config.screen_height * 0.92)
@@ -657,7 +888,63 @@ screen multiple_say(who, what, multiple):
                     xpos _text_pad_x
                     xsize _content_w
     else:
-        use say(who, what)
+        use say(who, what, nametag=nametag)
+
+
+transform burger_split_paper(direction):
+    xoffset 0
+    easeout 0.35 xoffset (direction * 18)
+
+
+screen burger_interrupted_say(who, what, multiple, nametag):
+    $ _block = int(multiple[0])
+    $ _direction = -1 if _block == 1 else 1
+    $ _paper = "gui/textbox rip left.png" if _block == 1 else "gui/textbox rip right.png"
+    $ _paper_color = IdentityMatrix() if _block == 1 else TintMatrix("#fafbff") * BrightnessMatrix(6.0 / 255.0)
+    $ _paper_left = int((config.screen_width - 912 * menu_notebook_zoom) / 2 + 114 * menu_notebook_zoom)
+    $ _half_width = int(352 * menu_notebook_zoom)
+    $ _text_width = _half_width - 100
+    $ _panel_left = _paper_left + (_block - 1) * _half_width
+    if _block == 2:
+        $ _text_width = max(1, min(_text_width, config.screen_width - 380 - (_panel_left + 50) - 16))
+    $ _box_height = min(int(config.screen_height * 0.92), max(gui.textbox_height, gui.dialogue_ypos + 18 + 4 * (gui.text_size + 10) + 20, gui.dialogue_ypos + 28 + interrupted_dialogue_height))
+    $ _shift = cinematic_bars_state["target_size"] if cinematic_textbox_shift and "bottom" in cinematic_bars_state["sides"] else 0
+
+    fixed:
+        at [textbox_shift_static(_shift), burger_split_paper(_direction)]
+
+        if who is not None:
+            $ _tag_width = int(round(202 * menu_notebook_zoom))
+            $ _tag_height = int(round(63 * menu_notebook_zoom))
+            if _block == 1:
+                use nametag_piece(who, nametag_color(who, nametag), _tag_width, _tag_height, nametag_static(nametag_shown(who)), True)
+            else:
+                $ _right_adjust = _paper_left + 2 * _half_width - (config.screen_width - _paper_left)
+                $ _right_shown = min(18, -nametag_shown(who) + _right_adjust)
+                use nametag_piece(who, nametag_color(who, nametag), _tag_width, _tag_height, nametag_extend(-nametag_hidden() + _right_adjust, _right_shown, 0.0), True, right=True)
+
+        window:
+            id "window"
+            style "window"
+            ysize _box_height
+            background At(Frame(Transform(Crop((0, 330, 912, 187), _paper), zoom=menu_notebook_zoom, matrixcolor=_paper_color), 240, 170, 240, 40, tile=False, xsize=int(912 * menu_notebook_zoom), xalign=0.5, ysize=_box_height + 96, yalign=1.0), Transform(alpha=gui.textbox_alpha))
+
+            if _block == 2:
+                use say_side_icons(_box_height)
+
+            viewport:
+                xpos _panel_left + 50
+                xsize _text_width
+                ypos gui.dialogue_ypos + 18
+                ymaximum _box_height - gui.dialogue_ypos - 28
+                mousewheel True
+                draggable "touch"
+
+                text what id "what":
+                    style "say_dialogue"
+                    xpos 0
+                    ypos 0
+                    xsize _text_width
 
 transform textbox_shift_smooth(prev, new, duration):
     yoffset -prev
@@ -820,38 +1107,42 @@ style input:
 
 
 init python:
-    def speak_player_reply(text, literal=False):
+    def speak_player_reply(text, literal=False, speaker=None):
         if not text or not getattr(store, "_profile_context_active", True):
             return
 
         if literal:
             text = text.replace("[", "[[").replace("{", "{{")
 
-        renpy.say(p, text)
+        renpy.say(p if speaker is None else speaker, text)
 
     # Screen actions can't start an interaction, so the picked caption is
     # stored here and spoken once the menu interaction has returned.
     _pending_player_reply = [None]
 
-    def set_pending_player_reply(caption):
-        _pending_player_reply[0] = caption
+    def set_pending_player_reply(caption, speaker=None):
+        _pending_player_reply[0] = (caption, speaker)
 
     _display_menu = renpy.display_menu
 
     def menu(items, *args, **kwargs):
+        # Use `menu (reply_speaker=pr):` or `"Choice" (reply_speaker=pr):`.
+        reply_speaker = renpy.get_menu_args()[1].get("reply_speaker")
         _pending_player_reply[0] = None
         rv = _display_menu(items, *args, **kwargs)
-        caption = _pending_player_reply[0]
+        reply = _pending_player_reply[0]
         _pending_player_reply[0] = None
-        if caption and not kwargs.get("predict_only", False):
-            speak_player_reply(caption)
+        if reply and not kwargs.get("predict_only", False):
+            caption, choice_speaker = reply
+            speak_player_reply(caption, speaker=choice_speaker if choice_speaker is not None else reply_speaker)
         return rv
 
     _renpy_input = renpy.input
 
     def player_input(*args, **kwargs):
+        reply_speaker = kwargs.pop("reply_speaker", None)
         result = _renpy_input(*args, **kwargs)
-        speak_player_reply(result, literal=True)
+        speak_player_reply(result, literal=True, speaker=reply_speaker)
         return result
 
 
@@ -909,9 +1200,29 @@ init python:
         persistent.menu_choice_history_current[menu_id] = []
         loops[menu_id] = loop_id
 
-    def remember_menu_choice(menu_id, caption):
+    def build_choice_keys(items):
+        """Map id(item) -> caption key. Identical captions share one key, so history never depends on their order."""
+        return {id(i): _choice_caption_key(i.caption) for i in items if i.action}
+
+    def build_choice_dupe_index(items):
+        """Map id(item) -> its position among items with the same caption."""
+        seen = {}
+        index = {}
+        for i in items:
+            if not i.action:
+                continue
+            base = _choice_caption_key(i.caption)
+            index[id(i)] = seen.get(base, 0)
+            seen[base] = seen.get(base, 0) + 1
+        return index
+
+    def is_choice_marked(marks, key, dupe_index):
+        # Identical choices are interchangeable: if one was picked, the first copy is marked; two, the first two; and so on.
+        return dupe_index < len(marks.get(key, []))
+
+    def remember_menu_choice(menu_id, caption, key=None):
         _ensure_menu_choice_history()
-        caption_key = _choice_caption_key(caption)
+        caption_key = key if key is not None else _choice_caption_key(caption)
 
         choices = persistent.menu_choice_history_current.get(menu_id, [])
         if not isinstance(choices, list):
@@ -933,7 +1244,7 @@ init python:
 
         return marks
 
-    def get_auto_pick_item(items, marks):
+    def get_auto_pick_item(items, marks, keys=None):
         """Return the marked item that was chosen latest in the previous encounter."""
         if not marks:
             return None
@@ -949,7 +1260,7 @@ init python:
             if not i.action:
                 continue
 
-            key = _choice_caption_key(i.caption)
+            key = keys.get(id(i)) if keys else _choice_caption_key(i.caption)
             order_marks = marks.get(key, [])
             if not order_marks:
                 continue
@@ -973,8 +1284,9 @@ init python:
         avg_char_px = max(7.0, size * 0.56)
         chars_per_line = max(10, int(width / avg_char_px))
         line_height = int(size + 10)
-        row_padding = 4
-        spacing = 2
+        row_padding = 6
+        spacing = 4
+        bullet_height = int(math.ceil(renpy.image_size("gui/bullet_loop.png")[1] * INLINE_CHOICE_BULLET_ZOOM))
 
         total = 0
         for i in items:
@@ -993,17 +1305,33 @@ init python:
             if i.action is None:
                 total += (lines * line_height)
             else:
-                total += (lines * line_height) + row_padding
+                total += max(lines * line_height, bullet_height) + row_padding
 
             total += spacing
 
         return max(0, total)
 
+    def inline_choice_dimensions(items):
+        width = max(120, gui.dialogue_width - gui.scrollbar_size - 120)
+        padding = gui.dialogue_ypos + 15
+        base = max(120, gui.textbox_height - padding - 10)
+        cap = max(120, min(int(config.screen_height * 0.72), gui.textbox_height + 420) - padding - 10)
+        content = estimate_inline_choice_content_height(items, width, persistent.number_keys, gui.text_size)
+        viewport = min(cap, max(base, content)) if persistent.inline_choice_grow else base
+        return padding + viewport + 10, viewport, content
+
+    def dialogue_box_height(content_height):
+        return min(int(config.screen_height * 0.92), max(gui.textbox_height, 50 + content_height + 10))
+
+    def notebook_textbox_background(height):
+        paper = Transform(Crop((0, 330, 912, 187), "gui/textbox paper unripped.png"), zoom=menu_notebook_zoom)
+        return At(Frame(paper, 240, 170, 240, 40, tile=False, xsize=int(912 * menu_notebook_zoom), xalign=0.5, ysize=height + 96, yalign=1.0), Transform(alpha=gui.textbox_alpha))
+
     _dialogue_measure_cache = {}
 
     def measure_dialogue_height(text, text_pixel_width, text_size=34):
         # Real rendered height of the wrapped dialogue; falls back to the estimate.
-        key = (text, text_pixel_width, text_size)
+        key = (text, text_pixel_width, text_size, gui.text_font, gui.text_letter_spacing, persistent.text_outline)
         if key in _dialogue_measure_cache:
             return _dialogue_measure_cache[key]
         try:
@@ -1033,31 +1361,27 @@ init python:
         # Keep a little extra breathing room so larger fonts don't clip.
         return max(line_height + 12, (line_count * line_height) + int(line_height * 0.35) + 12)
 
-screen choice(items):
+screen choice(items, reply_speaker=None):
     style_prefix "choice"
     zorder 100
 
-    default max_visible = 5
+    if notebook_content_revealing():
+        timer 0.5 action Function(notebook_finish_reveal)
+
     default _inline_hovered = ""
     default _menu_session_initialized = False
     default _auto_pick_scheduled = False
 
     if persistent.cheddar and cheddar_state["open"] and not renpy.get_screen("say"):
-        use cheddar_tab_piece
+        fixed:
+            at (notebook_ink_in if notebook_content_revealing() else notebook_ink_static)
+            use cheddar_tab_piece
 
     ## Shift choices up when cinematic bottom bar is active.
     $ _choice_shift = cinematic_bars_state["target_size"] if cinematic_textbox_shift and "bottom" in cinematic_bars_state["sides"] and cinematic_bars_state["target_size"] > 0 else 0
 
-    ## Tooltip captured reactively every interaction so the notecard updates live.
-    $ tt = GetTooltip()
-
-    ## Count only items with a live action — insensitive/disabled items
-    ## (passed when config.menu_include_disabled is True) are excluded so
-    ## a menu that looks like 2 choices isn't mis-classified as 3+.
+    ## Number keys and choice history only apply to active items.
     $ _active = [i for i in items if i.action]
-
-    ## Scroll threshold: grid mode caps at 4 items (5+ scroll); default uses max_visible.
-    $ _scroll_at = 4 if persistent.grid_choices else max_visible
 
     ## Number-key map: maps each active item's id to its 1-based choice number.
     $ _num_map = {id(i): idx+1 for idx, i in enumerate(_active)}
@@ -1067,160 +1391,92 @@ screen choice(items):
         $ start_menu_choice_session(_menu_id)
         $ _menu_session_initialized = True
 
+    $ _choice_keys = build_choice_keys(_active)
+    $ _choice_dupes = build_choice_dupe_index(_active)
     $ _menu_choice_marks = get_menu_choice_order_marks(_menu_id)
-    $ _auto_pick_item = get_auto_pick_item(_active, _menu_choice_marks)
+    $ _auto_pick_item = get_auto_pick_item(_active, _menu_choice_marks, _choice_keys)
     $ _auto_pick_delay = max(0.25, min(2.0, float(getattr(preferences, "afm_time", 15.0) or 15.0) / 15.0))
 
     if persistent.auto_pick_underlined_choice and preferences.afm_enable and _auto_pick_item is not None and not _auto_pick_scheduled:
         $ _auto_pick_scheduled = True
-        timer _auto_pick_delay action [Function(remember_menu_choice, _menu_id, _auto_pick_item.caption), Function(set_pending_player_reply, _auto_pick_item.caption), _auto_pick_item.action] repeat False
+        timer _auto_pick_delay action [Function(remember_menu_choice, _menu_id, _auto_pick_item.caption, _choice_keys.get(id(_auto_pick_item))), Function(set_pending_player_reply, _auto_pick_item.caption, _auto_pick_item.kwargs.get("reply_speaker")), _auto_pick_item.action] repeat False
 
     ## Bind number keys 1–9 (main and numpad) to the corresponding active choice when enabled.
     if persistent.number_keys:
         for _kidx, _kitem in enumerate(_active):
             if _kidx < 9:
-                key "K_%d" % (_kidx + 1) action [Function(remember_menu_choice, _menu_id, _kitem.caption), Function(set_pending_player_reply, _kitem.caption), _kitem.action]
-                key "K_KP%d" % (_kidx + 1) action [Function(remember_menu_choice, _menu_id, _kitem.caption), Function(set_pending_player_reply, _kitem.caption), _kitem.action]
+                key "K_%d" % (_kidx + 1) action [Function(remember_menu_choice, _menu_id, _kitem.caption, _choice_keys.get(id(_kitem))), Function(set_pending_player_reply, _kitem.caption, _kitem.kwargs.get("reply_speaker")), _kitem.action]
+                key "K_KP%d" % (_kidx + 1) action [Function(remember_menu_choice, _menu_id, _kitem.caption, _choice_keys.get(id(_kitem))), Function(set_pending_player_reply, _kitem.caption, _kitem.kwargs.get("reply_speaker")), _kitem.action]
 
-    if persistent.inline_choices:
-        # -- Inline mode: choices appear inside the dialogue box ----------
-        $ _inline_text_max = max(120, gui.dialogue_width - gui.scrollbar_size - 120)
-        $ _inline_top_padding = gui.dialogue_ypos + 15
-        $ _inline_base_viewport_height = max(120, gui.textbox_height - _inline_top_padding - 10)
-        $ _inline_min_viewport_height = _inline_base_viewport_height
-        $ _inline_cap_box_height = min(int(config.screen_height * 0.72), gui.textbox_height + 420)
-        $ _inline_cap_viewport_height = max(120, _inline_cap_box_height - _inline_top_padding - 10)
-        $ _inline_content_height = estimate_inline_choice_content_height(items, _inline_text_max, persistent.number_keys, gui.text_size)
-        $ _inline_target_viewport_height = max(_inline_min_viewport_height, _inline_content_height)
-        $ _inline_viewport_height = (min(_inline_cap_viewport_height, _inline_target_viewport_height) if persistent.inline_choice_grow else _inline_base_viewport_height)
-        $ _inline_box_height = _inline_top_padding + _inline_viewport_height + 10
-        $ _inline_needs_scroll = (_inline_content_height > (_inline_viewport_height + 2))
-        $ _inline_top_spacer = 0
+    $ _inline_text_max = max(120, gui.dialogue_width - gui.scrollbar_size - 120)
+    $ _inline_top_padding = gui.dialogue_ypos + 15
+    $ _inline_box_height, _inline_viewport_height, _inline_content_height = inline_choice_dimensions(items)
+    $ _inline_needs_scroll = (_inline_content_height > (_inline_viewport_height + 2))
+    $ _inline_top_spacer = 0
 
-        window:
-            style "window"
-            at textbox_shift_static(_choice_shift)
-            ysize _inline_box_height
-            background At(Frame(Transform(Crop((0, 330, 912, 187), "gui/textbox paper unripped.png"), zoom=menu_notebook_zoom), 240, 170, 240, 40, tile=False, xsize=int(912 * menu_notebook_zoom), xalign=0.5, ysize=_inline_box_height + 96, yalign=1.0), Transform(alpha=gui.textbox_alpha))
+    $ notebook_set_textbox_target("choice", items, _choice_shift)
 
-            viewport:
-                mousewheel True
-                draggable "touch"
-                scrollbars ("vertical" if _inline_needs_scroll else None)
-                xpos gui.dialogue_xpos
-                xsize gui.dialogue_width
-                ypos _inline_top_padding
-                ymaximum _inline_viewport_height
+    window:
+        style "window"
+        at textbox_shift_static(_choice_shift)
+        ysize _inline_box_height
+        background notebook_textbox_background(_inline_box_height)
 
-                vbox:
-                    style "inline_choice_vbox"
-                    xoffset 10
-                    yoffset _inline_top_spacer
-                    for i in items:
-                        if i.action is None:
-                            text i.caption style "inline_choice_caption"
-                        else:
-                            $ safe_caption = renpy.substitute(i.caption)
-                            $ _short = truncate_to_width(safe_caption, _inline_text_max)
-                            $ _choice_key = _choice_caption_key(i.caption)
-                            $ _was_marked = bool(_menu_choice_marks.get(_choice_key, []))
-                            #TODO: Make the truncuation revealing work better. have it always show the full text the same way.
-                            $ _hovering = (_inline_hovered == i.caption)
-                            $ _nprefix = ("%d. " % _num_map[id(i)]) if persistent.number_keys and id(i) in _num_map else ""
-                            $ _base_caption = (safe_caption if _hovering else _short)
-                            $ _caption_display = _nprefix + underline_if_marked(_base_caption, _was_marked)
-                            button:
-                                alt i.caption
-                                style "inline_choice_button"
-                                hovered SetScreenVariable("_inline_hovered", i.caption)
-                                unhovered SetScreenVariable("_inline_hovered", "")
-                                action [Function(remember_menu_choice, _menu_id, i.caption), Function(set_pending_player_reply, i.caption), i.action]
-                                hbox:
-                                    spacing 20
-                                    $ _bullet_deaths = profile_choice_bullet_deaths(i.caption, persistent.lildeaths)
-                                    $ _bullet_num = min(7, max(0, _bullet_deaths))
-                                    $ _bullet_img = "gui/bullet_loop.png" if _bullet_num == 0 else "gui/bullet_loop%s.png" % _bullet_num
+        viewport:
+            at (notebook_ink_in if notebook_content_revealing() else notebook_ink_static)
+            mousewheel True
+            draggable "touch"
+            scrollbars ("vertical" if _inline_needs_scroll else None)
+            xpos gui.dialogue_xpos
+            xsize gui.dialogue_width
+            ypos _inline_top_padding
+            ymaximum _inline_viewport_height
+
+            vbox:
+                style "inline_choice_vbox"
+                xoffset 10
+                yoffset _inline_top_spacer
+                for i in items:
+                    if i.action is None:
+                        text i.caption style "inline_choice_caption"
+                    else:
+                        $ safe_caption = renpy.substitute(i.caption)
+                        $ _short = truncate_to_width(safe_caption, _inline_text_max)
+                        $ _choice_key = _choice_keys.get(id(i), _choice_caption_key(i.caption))
+                        $ _was_marked = is_choice_marked(_menu_choice_marks, _choice_key, _choice_dupes.get(id(i), 0))
+                        $ _hovering = (_inline_hovered == id(i))
+                        $ _nprefix = ("%d. " % _num_map[id(i)]) if persistent.number_keys and id(i) in _num_map else ""
+                        $ _base_caption = (safe_caption if _hovering else _short)
+                        $ _caption_display = _nprefix + underline_if_marked(_base_caption, _was_marked)
+                        button:
+                            alt i.caption
+                            style "inline_choice_button"
+                            hovered SetScreenVariable("_inline_hovered", id(i))
+                            unhovered SetScreenVariable("_inline_hovered", "")
+                            action [Function(remember_menu_choice, _menu_id, i.caption, _choice_key), Function(set_pending_player_reply, i.caption, i.kwargs.get("reply_speaker")), i.action]
+                            hbox:
+                                spacing 20
+                                $ _bullet_deaths = profile_choice_bullet_deaths(i.caption, persistent.lildeaths)
+                                $ _bullet_num = min(7, max(0, _bullet_deaths))
+                                $ _bullet_img = "gui/bullet_loop.png" if _bullet_num == 0 else "gui/bullet_loop%s.png" % _bullet_num
+                                yalign 0.5
+
+                                add Transform(
+                                    _bullet_img,
+                                    zoom=INLINE_CHOICE_BULLET_ZOOM,
+                                    matrixcolor=(
+                                        ColorizeMatrix(gui.hover_color, "#ffffff")
+                                        if _inline_hovered == id(i)
+                                        else ColorizeMatrix("#000000", "#ffffff") ##707070 is also pretty for the dark color
+                                    )
+                                ):
                                     yalign 0.5
 
-                                    add Transform(
-                                        _bullet_img,
-                                        zoom=0.09,
-                                        matrixcolor=(
-                                            ColorizeMatrix(gui.hover_color, "#ffffff")
-                                            if _inline_hovered == i.caption
-                                            else ColorizeMatrix("#000000", "#ffffff") ##707070 is also pretty for the dark color
-                                        )
-                                    ):
-                                        yalign 0.5
-                                    
-
-
-                                    text _caption_display:
-                                        style "inline_choice_button_text"
-                                        xmaximum _inline_text_max
-                                        xfill True
-                                        layout "subtitle"
-                                        yalign 0.5
-
-    else:
-        # Fallback menu renderer for non-inline mode (important on fresh persistent data).
-        vbox:
-            style "choice_vbox"
-            at textbox_shift_static(_choice_shift)
-
-            for i in items:
-                if i.action is None:
-                    text i.caption style "choice_button_text"
-                else:
-                    $ _choice_key = _choice_caption_key(i.caption)
-                    $ _was_marked = bool(_menu_choice_marks.get(_choice_key, []))
-                    $ _nprefix = ("%d. " % _num_map[id(i)]) if persistent.number_keys and id(i) in _num_map else ""
-                    $ _caption_display = _nprefix + underline_if_marked(i.caption, _was_marked)
-                    button:
-                        style "choice_button"
-                        action [Function(remember_menu_choice, _menu_id, i.caption), Function(set_pending_player_reply, i.caption), i.action]
-
-                        text _caption_display style "choice_button_text"
-
-   
-
-
-
-style choice_vbox is vbox
-style choice_button is button
-style choice_button_text is button_text
-
-style choice_vbox:
-    xalign 0.5
-    ypos 650 # Lowered even further for more space above notecard
-    yanchor 0.0 # Anchor to the top
-    spacing gui.choice_spacing
-
-style choice_button is default:
-    properties gui.button_properties("choice_button")
-
-style choice_button_text is default:
-    properties gui.button_text_properties("choice_button")
-
-## Grid choice button — narrower for side-by-side layout
-style grid_choice_button is choice_button:
-    xsize 560
-    yminimum 90
-
-style grid_choice_button_text is choice_button_text:
-    text_align 0.0
-    xalign 0.5
-
-## Tooltip notecard — yellow card showing full choice text on hover
-style notecard_frame is frame:
-    background Frame(Solid("#f5e179"), Borders(12, 10, 12, 10))
-    padding (20, 14, 20, 14)
-    xalign 0.5
-
-style notecard_text:
-    color "#1a1000"
-    text_align 0.0
-    size gui.text_size
+                                text _caption_display:
+                                    style "inline_choice_button_text"
+                                    xmaximum _inline_text_max
+                                    xfill True
+                                    yalign 0.5
 
 ## Inline choices — choices displayed inside the dialogue box
 style inline_choice_vbox:
@@ -1262,8 +1518,6 @@ init python:
             "dialogue_text_color",
             "inline_hover_text_color",
             "talking_animation_mode",
-            "grid_choices", #TODO: This is probably fine to remove since I basically have no use for it anymore.
-            "inline_choices",
             "inline_choice_grow",
             "number_keys",
             "auto_pick_underlined_choice",
@@ -1418,26 +1672,25 @@ screen main_menu():
             text "[config.name!t]":
                 style "main_menu_title"
 
-            text "[config.version]":
-                style "main_menu_version"
+            if format_version() != config.name:
+                text "[format_version()]":
+                    style "main_menu_version"
 
     use menu_notebook_tabs_overlay
 
 
-screen notebook_closed_menu():
+screen notebook_closed_menu(initial_tab=None):
 
     tag menu
     default notebook_closing = False
+    default notebook_rip_reused = False
+    default notebook_rip_target = (gui.textbox_height, 0)
 
-    on "show" action [SetVariable("menu_notebook_open", False), SetVariable("menu_notebook_tab", "game"), SetVariable("menu_notebook_settings_page", "main")]
+    on "show" action If(renpy.get_screen("notebook_page_turn") is None, [SetVariable("menu_notebook_open", initial_tab is not None), SetVariable("menu_notebook_tab", initial_tab or "game"), SetVariable("menu_notebook_history_available", initial_tab == "history"), SetVariable("menu_notebook_settings_page", "main"), SetVariable("menu_notebook_game_page", "main")])
 
     if notebook_closing:
-        timer 0.42 action Return()
-        fixed:
-            at notebook_ascend_close
-            use menu_notebook_backdrop
-            use menu_notebook_page_content
-            use menu_notebook_tabs_overlay
+        timer (1.65 if notebook_rip_reused else 1.15) action [Function(notebook_start_reveal), Return()]
+        use notebook_rip_art(notebook_rip_reused, *notebook_rip_target)
     else:
         fixed:
             at notebook_descend_short
@@ -1445,22 +1698,24 @@ screen notebook_closed_menu():
             use menu_notebook_page_content
             use menu_notebook_tabs_overlay
 
+    use update_notification
+
     key "game_menu" action (
-        Return() if notebook_closing else
+        NullAction() if notebook_closing else
         [
+            SetScreenVariable("notebook_rip_reused", notebook_rip_is_reused(notebook_current_page())),
+            SetScreenVariable("notebook_rip_target", notebook_get_textbox_target()),
+            Function(notebook_record_rip, notebook_current_page()),
             SetScreenVariable("notebook_closing", True),
-            SetVariable("menu_notebook_open", False),
-            SetVariable("menu_notebook_tab", "game"),
-            SetVariable("menu_notebook_settings_page", "main")
         ]
     )
     key "mouseup_3" action (
-        Return() if notebook_closing else
+        NullAction() if notebook_closing else
         [
+            SetScreenVariable("notebook_rip_reused", notebook_rip_is_reused(notebook_current_page())),
+            SetScreenVariable("notebook_rip_target", notebook_get_textbox_target()),
+            Function(notebook_record_rip, notebook_current_page()),
             SetScreenVariable("notebook_closing", True),
-            SetVariable("menu_notebook_open", False),
-            SetVariable("menu_notebook_tab", "game"),
-            SetVariable("menu_notebook_settings_page", "main")
         ]
     )
 
@@ -1620,14 +1875,27 @@ style return_button:
 
 
 define menu_notebook_zoom = 2
+define notebook_tape_color = "#d9c39a"
+define notebook_tape_images = ("tape2.png", "tape3.png", "tape4.png", "tape5.png")
+default persistent.notebook_ripped_pages = []
+
+init python:
+    renpy.session["notebook_rips_before_launch"] = list(getattr(persistent, "notebook_ripped_pages", None) or [])
+default persistent.notebook_last_page = "game:main"
 default menu_notebook_tab = "game"
 default menu_notebook_open = False
+default menu_notebook_history_available = False
 default menu_notebook_hovered_tab = ""
 default menu_notebook_settings_page = "main"
+default menu_notebook_game_page = "main"
+default profiles_copy_source = 1
 define menu_notebook_tab_hover_push = 70
 define menu_notebook_tab_1_x = 0
 define menu_notebook_tab_2_x = 0
 define menu_notebook_tab_3_x = -60
+define menu_notebook_tab_4_x = 0
+define menu_notebook_tab_label_4_x = 604
+define menu_notebook_tab_label_4_y = 18
 define menu_notebook_tab_hitbox_x_adjust = 22
 define menu_notebook_tab_label_1_x = 604
 define menu_notebook_tab_label_2_x = 604
@@ -1640,8 +1908,8 @@ define menu_notebook_tab_label_3_y = -378
 define menu_notebook_tab_label_box_w = int(round(202 * menu_notebook_zoom))
 define menu_notebook_tab_label_box_h = int(round(63 * menu_notebook_zoom))
 define menu_notebook_tab_text_pad = 24
-define menu_notebook_tab_labels = {1: (_("Info"), 30), 2: (_("Settings"), 28), 3: (_("Game"), 27)}
-define menu_notebook_tab_art_right = {1: 806, 2: 806, 3: 818}
+define menu_notebook_tab_labels = {1: (_("Info"), 30), 2: (_("Settings"), 28), 3: (_("Game"), 27), 4: (_("Help"), 30), 5: (_("History"), 28)}
+define menu_notebook_tab_art_right = {1: 806, 2: 806, 3: 818, 4: 806, 5: 806}
 
 init python:
     def menu_notebook_tab_push(n):
@@ -1676,10 +1944,35 @@ define menu_notebook_postit_dropdown_option_size = 30
 
 
 transform notebook_page_flip_right:
-    on show:
-        alpha 0.0
-        xoffset -140
-        linear 0.24 alpha 1.0 xoffset 0
+    # Prevent the tilted cover note's rotation from carrying over to a page.
+    rotate 0
+
+transform notebook_turn_sheet:
+    yanchor 0.0
+    yzoom 1.0
+    easein 0.28 yzoom 0.001
+
+transform notebook_turn_sheet_reverse:
+    yanchor 0.0
+    yzoom 0.001
+    pause 0.16
+    easeout 0.28 yzoom 1.0
+
+transform notebook_turn_backside:
+    yanchor 1.0
+    yzoom 0.001
+    alpha 0.0
+    pause 0.28
+    alpha 1.0
+    easeout 0.16 yzoom 0.35
+    linear 0.10 alpha 0.0
+
+transform notebook_turn_backside_reverse:
+    yanchor 1.0
+    yzoom 0.35
+    alpha 1.0
+    easein 0.16 yzoom 0.001
+    alpha 0.0
 
 transform notebook_descend_short:
     on show:
@@ -1690,6 +1983,309 @@ transform notebook_descend_short:
 transform notebook_ascend_close:
     yoffset 0
     linear 0.42 yoffset -1200
+
+transform notebook_ink_in:
+    alpha 0.0
+    linear 0.45 alpha 1.0
+
+transform notebook_ink_static:
+    alpha 1.0
+
+transform notebook_rip_upper(reused):
+    yoffset 0
+    pause (0.50 if reused else 0.65)
+    easein 0.5 yoffset -1200
+
+transform notebook_rip_lower(shift):
+    yoffset 0
+    xoffset 0
+    pause 0.10
+    easeout 0.08 yoffset 5 xoffset 3
+    easein 0.07 yoffset 2 xoffset -2
+    easeout 0.25 yoffset notebook_rip_drop(shift) xoffset 0
+
+transform notebook_tape_release:
+    alpha 1.0
+    pause 0.8
+    linear 0.8 alpha 0.0
+
+init python:
+    def notebook_content_revealing():
+        return bool(renpy.session.get("notebook_reveal_content", False))
+
+    def notebook_start_reveal():
+        renpy.session["notebook_reveal_content"] = True
+
+    def notebook_finish_reveal():
+        renpy.session["notebook_reveal_content"] = False
+
+    def notebook_set_textbox_target(kind, content, shift):
+        if not renpy.predicting():
+            renpy.session["notebook_textbox_target"] = (kind, content, shift)
+
+    def notebook_get_textbox_target():
+        target = renpy.session.get("notebook_textbox_target")
+        if target is None:
+            return (gui.textbox_height, 0)
+        kind, content, shift = target
+        if kind == "choice":
+            height = inline_choice_dimensions(content)[0]
+        else:
+            height = dialogue_box_height(measure_dialogue_height(content, gui.dialogue_width, gui.text_size))
+        return (height, shift)
+
+    def notebook_rip_drop(shift):
+        return int((config.screen_height + 517 * menu_notebook_zoom) / 2 - 513 * menu_notebook_zoom - 40 - shift)
+
+    class NotebookFreshPeel(renpy.Displayable):
+        def __init__(self, box_height, shift, **kwargs):
+            super(NotebookFreshPeel, self).__init__(**kwargs)
+            self.drop = notebook_rip_drop(shift)
+            self.start_time = None
+            self.paper = renpy.display.layout.Fixed()
+            self.paper.add(renpy.display.layout.Window(
+                renpy.display.layout.Null(), style="window", ysize=box_height, yoffset=-40 - shift,
+                background=notebook_textbox_background(box_height)))
+            self.shadow = Transform(self.paper, matrixcolor=ColorizeMatrix("#222222", "#222222"), alpha=0.35)
+
+        def visit(self):
+            return [self.paper, self.shadow]
+
+        def render(self, width, height, st, at):
+            # A tear added to an open menu inherits that menu's show time.
+            if self.start_time is None:
+                self.start_time = st
+            st = max(0.0, st - self.start_time)
+            paper = renpy.render(self.paper, width, height, st, at)
+            shadow = renpy.render(self.shadow, width, height, st, at)
+            result = renpy.Render(width, height)
+            count = 64
+            paper_left = (width - 912 * menu_notebook_zoom) / 2.0 + 114 * menu_notebook_zoom
+            paper_width = 704 * menu_notebook_zoom
+            settle = max(0.0, min(1.0, (st - 0.58) / 0.20))
+            settle = 1.0 - (1.0 - settle) ** 2
+            for index in range(count):
+                left = width * index // count
+                right = width * (index + 1) // count
+                if right <= left:
+                    continue
+                position = max(0.0, min(1.0, ((left + right) / 2.0 - paper_left) / paper_width))
+                start = 0.10 + 0.38 * position
+                progress = max(0.0, min(1.0, (st - start) / 0.10))
+                eased = 1.0 - (1.0 - progress) ** 2
+                offset = int(round((-self.drop * (1.0 - eased) + 22 * eased) * (1.0 - settle)))
+                if progress > 0 and settle < 1:
+                    shadow_offset = offset - int(round(8 * eased * (1.0 - settle)))
+                    result.blit(shadow.subsurface((left, 0, right - left, height)), (left, shadow_offset))
+                result.blit(paper.subsurface((left, 0, right - left, height)), (left, offset))
+            if st < 0.78:
+                renpy.redraw(self, 0)
+            return result
+
+    def notebook_profile_choice_height():
+        class ProfileChoice:
+            action = True
+
+            def __init__(self, caption):
+                self.caption = caption
+
+        items = [ProfileChoice("Profile %d (%s)" % (slot, profile_slot_label(slot)))
+                for slot in range(1, profile_available_slot_count() + 1)]
+        return inline_choice_dimensions(items)[0]
+
+    def notebook_current_page():
+        if not menu_notebook_open:
+            return persistent.notebook_last_page
+        if menu_notebook_tab == "game":
+            return "game:" + menu_notebook_game_page
+        if menu_notebook_tab == "settings":
+            return "settings:" + menu_notebook_settings_page
+        return menu_notebook_tab + ":main"
+
+    def notebook_remember_page():
+        persistent.notebook_last_page = notebook_current_page()
+
+    def notebook_history_line(entry):
+        dialogue = renpy.filter_text_tags(entry.what, allow=gui.history_allow_tags)
+        if not entry.who:
+            return dialogue
+        if "{color=" in entry.who:
+            missing_closes = max(0, entry.who.count("{color=") - entry.who.count("{/color}"))
+            return entry.who + "{/color}" * missing_closes + ": " + dialogue
+        nametag = getattr(entry, "show_args", {}).get("nametag")
+        color = resolve_nametag_color(nametag) if nametag else gui.hover_color
+        return "{color=%s}%s{/color}: %s" % (color, entry.who, dialogue)
+
+    def notebook_turn_to(actions, target_tab=None, reverse=False):
+        if renpy.get_screen("notebook_page_turn") is None:
+            if target_tab is not None and menu_notebook_open:
+                order = ("game", "settings", "info", "help", "history")
+                if target_tab != menu_notebook_tab:
+                    reverse = order.index(target_tab) < order.index(menu_notebook_tab)
+                elif target_tab == "game":
+                    reverse = menu_notebook_game_page != "main"
+                elif target_tab == "settings":
+                    reverse = menu_notebook_settings_page != "main"
+            notebook_screen = renpy.get_screen("main_menu") is not None or renpy.get_screen("notebook_closed_menu") is not None
+            if not notebook_screen:
+                actions = [ShowMenu("main_menu" if main_menu else "notebook_closed_menu")] + actions
+            renpy.show_screen("notebook_page_turn", actions=actions, prepare=notebook_screen, reverse=reverse)
+
+    def notebook_begin_turn(actions):
+        snapshot = renpy.screenshot_to_bytes((config.screen_width, config.screen_height))
+        if snapshot is None:
+            raise RuntimeError("Cannot capture the notebook page before turning it.")
+        renpy.set_screen_variable("snapshot", im.Data(snapshot, "notebook-page.png"), screen="notebook_page_turn")
+        renpy.run(actions)
+
+    def notebook_page_is_ripped(page):
+        return page in persistent.notebook_ripped_pages
+
+    def notebook_main_log():
+        return renpy.game.log
+
+    def notebook_valid_rips():
+        # Each rip is tied to the rollback entry that was current when it happened. A rollback
+        # discards that entry, so the rip then never took place in the restored timeline.
+        log = notebook_main_log()
+        alive = set(id(entry) for entry in log.log)
+        alive.add(id(log.current))
+        records = renpy.session.get("notebook_rip_records", [])
+        records[:] = [record for record in records if id(record[1]) in alive]
+        return [record[0] for record in records]
+
+    def notebook_rip_is_reused(page):
+        # Persistent data can't roll back, so a page counts as already ripped only if it was
+        # ripped in an earlier launch or in the current rollback timeline.
+        return notebook_page_is_ripped(page) and (page in renpy.session.get("notebook_rips_before_launch", []) or page in notebook_valid_rips())
+
+    def notebook_record_rip(page):
+        if page not in persistent.notebook_ripped_pages:
+            persistent.notebook_ripped_pages.append(page)
+        renpy.session.setdefault("notebook_rip_records", []).append((page, notebook_main_log().current))
+        persistent.notebook_last_page = page
+        renpy.save_persistent()
+
+screen notebook_rip_art(reused, box_height, shift):
+    default _fresh_peel = NotebookFreshPeel(box_height, shift)
+    $ _growth = box_height - gui.textbox_height
+    $ _page_top = int((config.screen_height - 517 * menu_notebook_zoom) / 2)
+    $ _drop = notebook_rip_drop(shift)
+    fixed:
+        at notebook_rip_upper(reused)
+        if menu_notebook_history_available and not main_menu:
+            add Transform("gui/tab 4.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, yoffset=130, matrixcolor=ColorizeMatrix("#000000", "#8E44AD"))
+        add Transform("gui/tab 4.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_4_x, matrixcolor=ColorizeMatrix("#000000", "#43A047"))
+        add Transform("gui/tab 1.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_1_x, matrixcolor=ColorizeMatrix("#000000", "#E53935"))
+        add Transform("gui/tab 2.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_2_x, matrixcolor=ColorizeMatrix("#000000", "#1E88E5"))
+        add Transform("gui/tab 3.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_3_x, matrixcolor=ColorizeMatrix("#000000", "#FDD835"))
+        add Transform("gui/notebook paper full.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5)
+        add Frame(Transform(Crop((0, 0, 912, 403), "gui/notebook paper ripped upper.png"), zoom=menu_notebook_zoom), 0, 80, 0, 110, tile=False, xsize=int(912 * menu_notebook_zoom), ysize=max(1, int(403 * menu_notebook_zoom - _growth)), xalign=0.5, ypos=_page_top)
+        add Transform("gui/rings.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, matrixcolor=ColorizeMatrix("#000000", "#909090"))
+    if reused:
+        fixed:
+            at notebook_rip_lower(shift)
+            use notebook_rip_paper(box_height, shift, _drop)
+            fixed:
+                at notebook_tape_release
+                for tape in notebook_tape_images:
+                    add Transform("gui/" + tape, zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, yoffset=-_growth, matrixcolor=ColorizeMatrix("#000000", notebook_tape_color))
+    else:
+        add _fresh_peel
+
+screen notebook_rip_paper(box_height, shift, drop):
+    fixed:
+        yoffset -drop
+        window:
+            style "window"
+            at textbox_shift_static(shift)
+            ysize box_height
+            background notebook_textbox_background(box_height)
+
+screen notebook_start_rip(box_height):
+    modal True
+    default reused = notebook_rip_is_reused("game:main")
+    on "show" action Function(notebook_record_rip, "game:main")
+    use notebook_rip_art(reused, box_height, 0)
+    timer (1.65 if reused else 1.15) action [Function(notebook_start_reveal), Return()]
+
+screen notebook_page_turn(actions, prepare, reverse):
+    modal True
+    zorder 100
+    default snapshot = None
+
+    key "game_menu" action NullAction()
+    key "mouseup_3" action NullAction()
+    timer 0.04 action Function(notebook_begin_turn, actions)
+    timer 0.58 action Hide("notebook_page_turn")
+
+    if snapshot is None:
+        if prepare:
+            if menu_notebook_open:
+                add Transform("gui/notebook paper full.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5)
+                if notebook_page_is_ripped(notebook_current_page()):
+                    for tape in notebook_tape_images:
+                        add Transform("gui/" + tape, zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, matrixcolor=ColorizeMatrix("#000000", notebook_tape_color))
+            else:
+                add Transform("gui/notebook paper full.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, matrixcolor=ColorizeMatrix("#7A5A32", "#E8D7BE"))
+            use menu_notebook_page_content
+            use menu_notebook_settings_content
+    else:
+        $ _zoom = menu_notebook_zoom
+        $ _left = int((config.screen_width - 912 * _zoom) / 2 + 114 * _zoom)
+        $ _top = int((config.screen_height - 517 * _zoom) / 2 + 40 * _zoom)
+        $ _width = int(704 * _zoom)
+        $ _height = int(472 * _zoom)
+        $ _mask = Transform(Crop((114, 40, 704, 472), "gui/notebook paper full.png"), zoom=_zoom)
+        $ _page = AlphaMask(Crop((_left, _top, _width, _height), snapshot), _mask)
+        if reverse:
+            add _page xpos _left ypos _top
+        add Transform("gui/rings.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, matrixcolor=ColorizeMatrix("#000000", "#909090"))
+        if reverse:
+            add Transform(_mask, matrixcolor=ColorizeMatrix("#aaa39a", "#f0ece4")) xpos _left ypos _top at notebook_turn_backside_reverse
+            fixed:
+                xpos _left
+                ypos _top
+                xsize _width
+                ysize _height
+                at notebook_turn_sheet_reverse
+                add Transform(_mask, yoffset=10, matrixcolor=ColorizeMatrix("#000000", "#000000"), alpha=0.25)
+                fixed:
+                    xsize _width
+                    ysize _height
+                    clipping True
+                    fixed:
+                        xoffset -_left
+                        yoffset -_top
+                        xsize config.screen_width
+                        ysize config.screen_height
+                        add Transform("gui/notebook paper full.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5)
+                        if notebook_page_is_ripped(notebook_current_page()):
+                            for tape in notebook_tape_images:
+                                add Transform("gui/" + tape, zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, matrixcolor=ColorizeMatrix("#000000", notebook_tape_color))
+                        use menu_notebook_page_content
+                        use menu_notebook_settings_content
+        else:
+            fixed:
+                xpos _left
+                ypos _top
+                xsize _width
+                ysize _height
+                at notebook_turn_sheet
+                add Transform(_mask, yoffset=10, matrixcolor=ColorizeMatrix("#000000", "#000000"), alpha=0.25)
+                add _page
+            add Transform(_mask, matrixcolor=ColorizeMatrix("#aaa39a", "#f0ece4")) xpos _left ypos _top at notebook_turn_backside
+
+    if snapshot is None:
+        add Transform("gui/rings.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, matrixcolor=ColorizeMatrix("#000000", "#909090"))
+    if snapshot is not None:
+        use menu_notebook_active_tab
+
+    button:
+        xfill True
+        yfill True
+        background None
+        action NullAction()
 
 
 screen menu_notebook_backdrop():
@@ -1702,10 +2298,34 @@ screen menu_notebook_backdrop():
     $ _tab_1_extend = _tab_1_active and not _tab_1_on_top
     $ _tab_2_extend = _tab_2_active and not _tab_2_on_top
     $ _tab_3_extend = _tab_3_active and not _tab_3_on_top
+    $ _tab_4_active = (menu_notebook_hovered_tab == "help")
+    $ _tab_4_on_top = menu_notebook_open and menu_notebook_tab == "help"
+    $ _tab_4_extend = _tab_4_active and not _tab_4_on_top
 
+    if menu_notebook_history_available and not main_menu:
+        use menu_notebook_history_tab(menu_notebook_hovered_tab == "history" or (menu_notebook_open and menu_notebook_tab == "history"))
+    add Transform("gui/tab 4.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_4_x + (menu_notebook_tab_push(4) if _tab_4_extend else 0), matrixcolor=ColorizeMatrix("#000000", "#43A047"))
     add Transform("gui/tab 1.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_1_x + (menu_notebook_tab_push(1) if _tab_1_extend else 0), matrixcolor=ColorizeMatrix("#000000", "#E53935"))
     add Transform("gui/tab 2.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_2_x + (menu_notebook_tab_push(2) if _tab_2_extend else 0), matrixcolor=ColorizeMatrix("#000000", "#1E88E5"))
     add Transform("gui/tab 3.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_3_x + (menu_notebook_tab_push(3) if _tab_3_extend else 0), matrixcolor=ColorizeMatrix("#000000", "#FDD835"))
+
+    fixed:
+        xalign 0.5
+        yalign 0.5
+        xoffset menu_notebook_tab_4_x + (menu_notebook_tab_push(4) if _tab_4_extend else 0) + menu_notebook_tab_label_4_x + menu_notebook_tab_label_x_adjust
+        yoffset menu_notebook_tab_label_4_y + menu_notebook_tab_label_y_adjust
+        xsize menu_notebook_tab_label_box_w
+        ysize menu_notebook_tab_label_box_h
+        text _("Help"):
+            xanchor 1.0
+            yanchor 0.5
+            xpos menu_notebook_tab_label_box_w - menu_notebook_tab_text_pad
+            ypos int(round(menu_notebook_tab_label_box_h / 2.0))
+            text_align 1.0
+            font "custom_fonts/Scribble Show.ttf"
+            size 30
+            color "#ffffff"
+            outlines [(2, "#00000088", 0, 0)]
 
     fixed:
         xalign 0.5
@@ -1763,10 +2383,39 @@ screen menu_notebook_backdrop():
 
     if menu_notebook_open:
         add Transform("gui/notebook paper full.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5)
+        if notebook_page_is_ripped(notebook_current_page()):
+            for tape in notebook_tape_images:
+                add Transform("gui/" + tape, zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, matrixcolor=ColorizeMatrix("#000000", notebook_tape_color))
     else:
         add Transform("gui/notebook paper full.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, matrixcolor=ColorizeMatrix("#7A5A32", "#E8D7BE"))
     add Transform("gui/rings.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, matrixcolor=ColorizeMatrix("#000000", "#909090"))
+    use menu_notebook_active_tab
+    use menu_notebook_settings_content
 
+
+screen menu_notebook_history_tab(extend=False):
+    $ _push = menu_notebook_tab_push(5) if extend else 0
+    add Transform("gui/tab 4.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=_push, yoffset=130, matrixcolor=ColorizeMatrix("#000000", "#8E44AD"))
+    fixed:
+        xalign 0.5
+        yalign 0.5
+        xoffset menu_notebook_tab_label_4_x + menu_notebook_tab_label_x_adjust + _push
+        yoffset menu_notebook_tab_label_4_y + menu_notebook_tab_label_y_adjust + 130
+        xsize menu_notebook_tab_label_box_w
+        ysize menu_notebook_tab_label_box_h
+        text _("History"):
+            xanchor 1.0
+            yanchor 0.5
+            xpos menu_notebook_tab_label_box_w - menu_notebook_tab_text_pad
+            ypos int(round(menu_notebook_tab_label_box_h / 2.0))
+            text_align 1.0
+            font "custom_fonts/Scribble Show.ttf"
+            size 28
+            color "#ffffff"
+            outlines [(2, "#00000088", 0, 0)]
+
+
+screen menu_notebook_active_tab():
     # Draw the selected tab above the paper so it appears attached to the active page.
     if menu_notebook_open and menu_notebook_tab == "info":
         add Transform("gui/tab 1.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_1_x, matrixcolor=ColorizeMatrix("#000000", "#E53935"))
@@ -1831,10 +2480,32 @@ screen menu_notebook_backdrop():
                 color "#ffffff"
                 outlines [(2, "#00000088", 0, 0)]
 
+    if menu_notebook_open and menu_notebook_tab == "help":
+        add Transform("gui/tab 4.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_4_x, matrixcolor=ColorizeMatrix("#000000", "#43A047"))
+
+        fixed:
+            xalign 0.5
+            yalign 0.5
+            xoffset menu_notebook_tab_4_x + menu_notebook_tab_label_4_x + menu_notebook_tab_label_x_adjust
+            yoffset menu_notebook_tab_label_4_y + menu_notebook_tab_label_y_adjust
+            xsize menu_notebook_tab_label_box_w
+            ysize menu_notebook_tab_label_box_h
+            text _("Help"):
+                xanchor 1.0
+                yanchor 0.5
+                xpos menu_notebook_tab_label_box_w - menu_notebook_tab_text_pad
+                ypos int(round(menu_notebook_tab_label_box_h / 2.0))
+                text_align 1.0
+                font "custom_fonts/Scribble Show.ttf"
+                size 30
+                color "#ffffff"
+                outlines [(2, "#00000088", 0, 0)]
+
+screen menu_notebook_settings_content():
     if menu_notebook_open and menu_notebook_tab == "settings":
         # 2x2 corner layout: top-left/top-right and bottom-left/bottom-right.
         if menu_notebook_settings_page == "text_appearance":
-            use notebook_text_appearance_page(back_action=SetVariable("menu_notebook_settings_page", "main"))
+            use notebook_text_appearance_page(back_action=Function(notebook_turn_to, [SetVariable("menu_notebook_settings_page", "main"), Function(notebook_remember_page)], reverse=True))
         else:
             use notebook_sound_settings_postit(menu_notebook_postit_col_left_x, menu_notebook_postit_row_top_y)
             use notebook_display_choices_postit(menu_notebook_postit_col_right_x, menu_notebook_postit_row_top_y)
@@ -1847,10 +2518,27 @@ screen menu_notebook_tabs_overlay():
     $ _tab_2_active = (menu_notebook_hovered_tab == "settings")
     $ _tab_3_active = (menu_notebook_hovered_tab == "game")
 
+    if menu_notebook_history_available and not main_menu:
+        imagebutton:
+            idle Transform("gui/tab 4.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_hitbox_x_adjust, yoffset=130, alpha=0.01)
+            hover Transform("gui/tab 4.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_hitbox_x_adjust, yoffset=130, alpha=0.01)
+            action Function(notebook_turn_to, [SetVariable("menu_notebook_tab", "history"), SetVariable("menu_notebook_open", True), Function(notebook_remember_page)], target_tab="history")
+            hovered SetVariable("menu_notebook_hovered_tab", "history")
+            unhovered SetVariable("menu_notebook_hovered_tab", "")
+            focus_mask True
+
+    imagebutton:
+        idle Transform("gui/tab 4.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_4_x + menu_notebook_tab_hitbox_x_adjust, alpha=0.01)
+        hover Transform("gui/tab 4.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_4_x + menu_notebook_tab_hitbox_x_adjust, alpha=0.01)
+        action Function(notebook_turn_to, [SetVariable("menu_notebook_tab", "help"), SetVariable("menu_notebook_open", True), Function(notebook_remember_page)], target_tab="help")
+        hovered SetVariable("menu_notebook_hovered_tab", "help")
+        unhovered SetVariable("menu_notebook_hovered_tab", "")
+        focus_mask True
+
     imagebutton:
         idle Transform("gui/tab 1.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_1_x + menu_notebook_tab_hitbox_x_adjust, alpha=0.01)
         hover Transform("gui/tab 1.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_1_x + menu_notebook_tab_hitbox_x_adjust, alpha=0.01)
-        action [SetVariable("menu_notebook_tab", "info"), SetVariable("menu_notebook_open", True)]
+        action Function(notebook_turn_to, [SetVariable("menu_notebook_tab", "info"), SetVariable("menu_notebook_open", True), Function(notebook_remember_page)], target_tab="info")
         hovered SetVariable("menu_notebook_hovered_tab", "info")
         unhovered SetVariable("menu_notebook_hovered_tab", "")
         focus_mask True
@@ -1858,7 +2546,7 @@ screen menu_notebook_tabs_overlay():
     imagebutton:
         idle Transform("gui/tab 2.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_2_x + menu_notebook_tab_hitbox_x_adjust, alpha=0.01)
         hover Transform("gui/tab 2.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_2_x + menu_notebook_tab_hitbox_x_adjust, alpha=0.01)
-        action [SetVariable("menu_notebook_tab", "settings"), SetVariable("menu_notebook_open", True), SetVariable("menu_notebook_settings_page", "main")]
+        action Function(notebook_turn_to, [SetVariable("menu_notebook_tab", "settings"), SetVariable("menu_notebook_open", True), SetVariable("menu_notebook_settings_page", "main"), Function(notebook_remember_page)], target_tab="settings")
         hovered SetVariable("menu_notebook_hovered_tab", "settings")
         unhovered SetVariable("menu_notebook_hovered_tab", "")
         focus_mask True
@@ -1866,7 +2554,7 @@ screen menu_notebook_tabs_overlay():
     imagebutton:
         idle Transform("gui/tab 3.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_3_x + menu_notebook_tab_hitbox_x_adjust, alpha=0.01)
         hover Transform("gui/tab 3.png", zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, xoffset=menu_notebook_tab_3_x + menu_notebook_tab_hitbox_x_adjust, alpha=0.01)
-        action [SetVariable("menu_notebook_tab", "game"), SetVariable("menu_notebook_open", True)]
+        action Function(notebook_turn_to, [SetVariable("menu_notebook_tab", "game"), SetVariable("menu_notebook_open", True), SetVariable("menu_notebook_game_page", "main"), Function(notebook_remember_page)], target_tab="game")
         hovered SetVariable("menu_notebook_hovered_tab", "game")
         unhovered SetVariable("menu_notebook_hovered_tab", "")
         focus_mask True
@@ -1877,11 +2565,15 @@ screen menu_notebook_page_content():
         background None
         xalign 0.5
         yalign 0.5
-        xsize 1280
-        ysize 760
+        xsize (1320 if menu_notebook_open and menu_notebook_tab == "history" else 1280)
+        ysize (900 if menu_notebook_open and menu_notebook_tab == "history" else 760)
 
         if not menu_notebook_open:
-            null
+            if main_menu:
+                use thanks_note
+
+        elif menu_notebook_tab == "game" and menu_notebook_game_page == "profiles":
+            use notebook_profiles_page
 
         elif menu_notebook_tab == "game":
             vbox:
@@ -1896,7 +2588,7 @@ screen menu_notebook_page_content():
                 textbutton _("Start") action [Function(set_profile_save_context), Function(profile_sync_active, True), Function(profile_save_quitsave), Start()] style "postit_button"
                 if persistent.canSave:
                     textbutton _("Load") action ShowMenu("load") style "postit_button"
-                textbutton _("Profiles") action ShowMenu("profiles") style "postit_button"
+                textbutton _("Profiles") action Function(notebook_turn_to, [Function(profile_sync_active), SetVariable("profiles_copy_source", int(persistent.active_profile_slot)), SetVariable("menu_notebook_game_page", "profiles"), Function(notebook_remember_page)]) style "postit_button"
                 textbutton _("Quit") action [Function(set_profile_save_context), Function(profile_sync_active, True), Function(profile_save_quitsave), Quit(confirm=False)] style "postit_button"
 
         elif menu_notebook_tab == "info":
@@ -1917,6 +2609,12 @@ screen menu_notebook_page_content():
                 if renpy.variant("pc") or (renpy.variant("web") and not renpy.variant("mobile")):
                     textbutton _("Help") action ShowMenu("help") style "postit_button"
 
+        elif menu_notebook_tab == "help":
+            use notebook_help_page
+
+        elif menu_notebook_tab == "history":
+            use notebook_history_page
+
         else:
             fixed:
                 at notebook_page_flip_right
@@ -1924,6 +2622,123 @@ screen menu_notebook_page_content():
                 yalign 0.56
                 xsize 1060
                 ysize 620
+
+
+screen notebook_history_page():
+    vbox:
+        at notebook_page_flip_right
+        xpos -85
+        yalign 0.5
+        xsize 1280
+        ysize 850
+        spacing 16
+
+        text _("History") size 52 color "#2d2d2d"
+
+        viewport:
+            yinitial 1.0
+            scrollbars "vertical"
+            mousewheel True
+            draggable True
+            pagekeys True
+            xfill True
+            yfill True
+
+            vbox:
+                xfill True
+                spacing 12
+                for h in _history_list:
+                    text notebook_history_line(h):
+                        substitute False
+                        color "#2d2d2d"
+
+                if not _history_list:
+                    text _("The dialogue history is empty.") color "#2d2d2d"
+
+
+screen notebook_help_page():
+    add InputDeviceWatcher()
+
+    vbox:
+        style_prefix "nbhelp"
+        at notebook_page_flip_right
+        xalign 0.48
+        xoffset 90
+        yalign 0.56
+        xsize 760
+        ysize 600
+        spacing 14
+
+        text _("Help") size 52 color "#2d2d2d" xalign 0.25
+
+        hbox:
+            xalign 0.25
+            spacing 24
+            textbutton _("Keyboard") action SetVariable("last_input_device", "keyboard")
+            textbutton _("Mouse") action SetVariable("last_input_device", "mouse")
+            if GamepadExists():
+                textbutton _("Gamepad") action SetVariable("last_input_device", "gamepad")
+
+        viewport:
+            scrollbars "vertical"
+            mousewheel True
+            draggable True
+            xalign 0.0
+            xsize 500
+            yfill True
+
+            vbox:
+                xsize 400
+                spacing 10
+                if last_input_device == "keyboard":
+                    use keyboard_help
+                elif last_input_device == "mouse":
+                    use mouse_help
+                elif last_input_device == "gamepad":
+                    use gamepad_help
+
+
+style nbhelp_vbox is vbox
+style nbhelp_hbox is hbox
+style nbhelp_button is default
+style nbhelp_button_text is default
+style nbhelp_label is default
+style nbhelp_label_text is default
+style nbhelp_text is default
+
+style nbhelp_hbox:
+    spacing 24
+    xalign 0.0
+    yalign 0.0
+
+style nbhelp_button_text:
+    font menu_notebook_postit_font
+    size 32
+    color "#2d2d2d"
+    hover_color "#0b5cad"
+    selected_color "#0b5cad"
+    selected_underline True
+
+style nbhelp_label:
+    xsize 130
+    yalign 0.0
+    padding (0, 0)
+
+style nbhelp_label_text:
+    font menu_notebook_postit_font
+    size 28
+    color "#0b5cad"
+    xalign 0.0
+    textalign 0.0
+    yalign 0.0
+
+style nbhelp_text:
+    font menu_notebook_postit_font
+    size 28
+    color "#2d2d2d"
+    xsize 240
+    yalign 0.0
+    line_spacing 0
 
 
 screen notebook_overlay_slider(slider_value, slider_width=160):
@@ -2089,7 +2904,7 @@ screen notebook_display_choices_postit(xpos, ypos):
                         textbutton _("Fullscreen") action Preference("display", "fullscreen") style "postit_dropdown_button"
 
             textbutton _("Text Appearance..."):
-                action SetVariable("menu_notebook_settings_page", "text_appearance")
+                action Function(notebook_turn_to, [SetVariable("menu_notebook_settings_page", "text_appearance"), Function(notebook_remember_page)])
                 style "postit_dropdown_button"
 
             vbox:
@@ -2505,7 +3320,7 @@ screen notebook_text_appearance_extra_postit(xpos, ypos):
         xoffset xpos
         yoffset ypos
         xsize 260
-        ysize 220
+        ysize 260
 
         add Transform("gui/post it 1.png", crop=menu_notebook_postit_crop, zoom=menu_notebook_zoom, xalign=0.5, yalign=0.5, matrixcolor=ColorizeMatrix("#000000", "#F4E7A3"))
 
@@ -2520,6 +3335,12 @@ screen notebook_text_appearance_extra_postit(xpos, ypos):
                 xalign 0.5
                 size 30
                 style "postit_title_text"
+
+            textbutton _("High Contrast Text"):
+                action Preference("high contrast text", "toggle")
+                style "postit_radio_button"
+                text_size 24
+                xalign 0.5
 
             textbutton ("[get_talking_animation_mode_label()]  {font=DejaVuSans.ttf}[u'▲' if talking_mode_open else u'▼']{/font}"):
                 action ToggleLocalVariable("talking_mode_open")
@@ -2562,9 +3383,77 @@ screen notebook_text_appearance_page(back_action=None):
                 yoffset -20
 
 
-screen notebook_preferences_embedded():
-    # Legacy fallback: notebook settings are now rendered directly inside post-it screens.
-    null #TODO: Remove this later
+screen notebook_profiles_page():
+    fixed:
+        at notebook_page_flip_right
+        xalign 0.48
+        yalign 0.56
+        xsize 760
+        ysize 620
+
+        vbox:
+            style_prefix "postit"
+            xalign 0.5
+            spacing 10
+
+            text _("Profiles") size 52 xalign 0.5
+            text _("Copied: Profile [profiles_copy_source]") size 24 xalign 0.5
+
+            hbox:
+                xalign 0.5
+                spacing 12
+
+                for first_slot in (1, 4):
+                    if first_slot == 1 or persistent.extra_profiles_unlocked:
+                        vbox:
+                            spacing 8
+
+                            for slot in range(first_slot, first_slot + 3):
+                                if slot <= profile_available_slot_count():
+                                    use notebook_profile_card(slot, profiles_copy_source)
+
+        textbutton _("Back"):
+            action Function(notebook_turn_to, [SetVariable("menu_notebook_game_page", "main"), Function(notebook_remember_page)], reverse=True)
+            style "postit_button"
+            xalign 0.5
+            yalign 1.0
+
+
+screen notebook_profile_card(slot, copy_source):
+    $ _used = profile_slot_is_used(slot)
+    $ _source_used = profile_slot_can_copy(copy_source)
+    $ _deaths = int(profile_slot_state_value(slot, "lildeaths", 0) or 0)
+    $ _retries = int(profile_slot_state_value(slot, "retry_counter", 0) or 0)
+    $ _ptime = format_playtime_hms(profile_slot_playtime_seconds(slot, include_live=True))
+
+    frame:
+        xsize 350
+        ysize 142
+        padding (8, 5)
+
+        vbox:
+            spacing 2
+            text _("Profile [slot] - [profile_slot_label(slot)]") size 24 bold True xalign 0.5 text_align 0.5
+            if _deaths >= PROFILE_DEATH_COUNTER_THRESHOLD:
+                text _("Deaths: [_deaths]") size 17 xalign 0.5 text_align 0.5
+            if _deaths > 0:
+                text _("Loops: [_retries]") size 17 xalign 0.5 text_align 0.5
+            text _("Playtime: [_ptime]") size 17 xalign 0.5 text_align 0.5
+
+            hbox:
+                xalign 0.5
+                spacing 2
+
+                textbutton _("Copy") action SetVariable("profiles_copy_source", slot) text_size 18 padding (2, 0)
+                if copy_source != slot:
+                    if _used:
+                        textbutton _("Paste") action Show("profile_copy_overwrite_confirm", source_slot=copy_source, target_slot=slot) sensitive _source_used text_size 18 padding (2, 0)
+                    else:
+                        textbutton _("Paste") action [Function(profile_copy_slot_ui, copy_source, slot), Function(renpy.restart_interaction)] sensitive _source_used text_size 18 padding (2, 0)
+                textbutton _("Delete") action Show("profile_delete_confirm", slot=slot) text_size 18 padding (2, 0)
+
+
+
 
 
 
@@ -2582,50 +3471,60 @@ screen profiles():
             text _("Manage profile slots. Delete clears a slot. Copy duplicates one slot into another.")
             text _("Copy Source: Profile [copy_source]")
 
-            for slot in range(1, 4):
-                $ _used = profile_slot_is_used(slot)
-                $ _deaths = int(profile_slot_state_value(slot, "lildeaths", 0) or 0)
-                $ _retries = int(profile_slot_state_value(slot, "retry_counter", 0) or 0)
-                $ _ptime = format_playtime_hms(profile_slot_playtime_seconds(slot, include_live=True))
-                $ _source_used = profile_slot_is_used(copy_source)
-                $ _bullet_num = min(7, max(0, _deaths))
-                $ _bullet_img = "gui/bullet_loop.png" if _bullet_num == 0 else "gui/bullet_loop%s.png" % _bullet_num
+            hbox:
+                spacing 20
+                for first_slot in (1, 4):
+                    if first_slot == 1 or persistent.extra_profiles_unlocked:
+                        vbox:
+                            spacing 10
+                            for slot in range(first_slot, first_slot + 3):
+                                if slot <= profile_available_slot_count():
+                                    $ _used = profile_slot_is_used(slot)
+                                    $ _deaths = int(profile_slot_state_value(slot, "lildeaths", 0) or 0)
+                                    $ _retries = int(profile_slot_state_value(slot, "retry_counter", 0) or 0)
+                                    $ _ptime = format_playtime_hms(profile_slot_playtime_seconds(slot, include_live=True))
+                                    $ _source_used = profile_slot_is_used(copy_source)
+                                    $ _bullet_num = min(7, max(0, _deaths))
+                                    $ _bullet_img = "gui/bullet_loop.png" if _bullet_num == 0 else "gui/bullet_loop%s.png" % _bullet_num
 
-                frame:
-                    xfill True
+                                    frame:
+                                        xsize 460
 
-                    vbox:
-                        spacing 10
+                                        vbox:
+                                            spacing 4
 
-                        hbox:
-                            spacing 12
-                            yalign 0.5
+                                            hbox:
+                                                spacing 12
+                                                yalign 0.5
 
-                            add Transform(
-                                _bullet_img,
-                                zoom=0.11,
-                                matrixcolor=ColorizeMatrix("#000000", "#ffffff")
-                            ):
-                                yalign 0.5
+                                                add Transform(
+                                                    _bullet_img,
+                                                    zoom=0.11,
+                                                    matrixcolor=ColorizeMatrix("#000000", "#ffffff")
+                                                ):
+                                                    yalign 0.5
 
-                            text _("Profile [slot] - [profile_slot_label(slot)]"):
-                                yalign 0.5
+                                                text _("Profile [slot] - [profile_slot_label(slot)]"):
+                                                    yalign 0.5
 
-                        text _("Deaths: [_deaths]    Loops: [_retries]")
-                        text _("Playtime: [_ptime]")
+                                            if _deaths >= PROFILE_DEATH_COUNTER_THRESHOLD:
+                                                text _("Deaths: [_deaths]")
+                                            if _deaths > 0:
+                                                text _("Loops: [_retries]")
+                                            text _("Playtime: [_ptime]")
 
-                        hbox:
-                            spacing 20
+                                            hbox:
+                                                spacing 8
 
-                            textbutton _("Use As Copy Source") action SetScreenVariable("copy_source", slot)
+                                                textbutton _("Use As Copy Source") action SetScreenVariable("copy_source", slot)
 
-                            if copy_source != slot:
-                                if _used:
-                                    textbutton _("Copy Here (Overwrite)") action Show("profile_copy_overwrite_confirm", source_slot=copy_source, target_slot=slot) sensitive _source_used
-                                else:
-                                    textbutton _("Copy Here") action [Function(profile_copy_slot, copy_source, slot, False, True), Function(renpy.restart_interaction)] sensitive _source_used
+                                                if copy_source != slot:
+                                                    if _used:
+                                                        textbutton _("Copy Here (Overwrite)") action Show("profile_copy_overwrite_confirm", source_slot=copy_source, target_slot=slot) sensitive _source_used
+                                                    else:
+                                                        textbutton _("Copy Here") action [Function(profile_copy_slot, copy_source, slot, False, True), Function(renpy.restart_interaction)] sensitive _source_used
 
-                            textbutton _("Delete Slot") action Show("profile_delete_confirm", slot=slot)
+                                                textbutton _("Delete Slot") action Show("profile_delete_confirm", slot=slot)
 
             text _("Tip: Overwrite only appears when the target profile is already used.")
             
@@ -2648,7 +3547,10 @@ screen about():
         vbox:
 
             label "[config.name!t]"
-            text _("Version [config.version!t]\n")
+            if format_version() != config.name:
+                text "[format_version()]\n"
+            else:
+                text "\n"
 
             ## gui.about is usually set in options.rpy.
             if gui.about:
@@ -2800,6 +3702,10 @@ screen file_slots(mode, title):
                     textbutton _("Profile 1") action [Function(profile_switch, 1), FilePage(profile_page_name(1)), Function(renpy.restart_interaction)]
                     textbutton _("Profile 2") action [Function(profile_switch, 2), FilePage(profile_page_name(1)), Function(renpy.restart_interaction)]
                     textbutton _("Profile 3") action [Function(profile_switch, 3), FilePage(profile_page_name(1)), Function(renpy.restart_interaction)]
+                    if persistent.extra_profiles_unlocked:
+                        textbutton _("Profile 4") action [Function(profile_switch, 4), FilePage(profile_page_name(1)), Function(renpy.restart_interaction)]
+                        textbutton _("Profile 5") action [Function(profile_switch, 5), FilePage(profile_page_name(1)), Function(renpy.restart_interaction)]
+                        textbutton _("Profile 6") action [Function(profile_switch, 6), FilePage(profile_page_name(1)), Function(renpy.restart_interaction)]
 
                 if config.has_sync:
                     if CurrentScreenName() == "save":
@@ -2883,8 +3789,6 @@ screen preferences():
                 vbox:
                     style_prefix "check"
                     label _("Choices")
-                    textbutton _("Compact Grid") action ToggleField(persistent, "grid_choices")
-                    textbutton _("Inline") action ToggleField(persistent, "inline_choices")
                     textbutton _("Grow Inline Textbox") action ToggleField(persistent, "inline_choice_grow")
                     textbutton _("Number Keys") action ToggleField(persistent, "number_keys")
                     textbutton _("Auto Pick Underlined") action ToggleField(persistent, "auto_pick_underlined_choice")
@@ -3466,17 +4370,7 @@ screen history():
                 has fixed:
                     yfit True
 
-                    if h.who:
-                        ## If the name already contains a color tag, wrap only the name
-                        if "{color=" in h.who:
-                            ## Close the name color tag immediately, then add colon and dialogue
-                            $ line = h.who + '{/color}: ' + renpy.filter_text_tags(h.what, allow=gui.history_allow_tags)
-                        else:
-                            $ line = '{color=#006400}' + h.who + '{/color}: ' + renpy.filter_text_tags(h.what, allow=gui.history_allow_tags)
-                    else:
-                        $ line = renpy.filter_text_tags(h.what, allow=gui.history_allow_tags)
-
-                    text line:
+                    text notebook_history_line(h):
                         substitute False
                         xalign 0.0  # left-align
                         yalign 0.0
@@ -3553,7 +4447,7 @@ screen help():
 
     tag menu
 
-    default device = "keyboard"
+    add InputDeviceWatcher()
 
     use game_menu(_("Help"), scroll="viewport"):
 
@@ -3564,17 +4458,17 @@ screen help():
 
             hbox:
 
-                textbutton _("Keyboard") action SetScreenVariable("device", "keyboard")
-                textbutton _("Mouse") action SetScreenVariable("device", "mouse")
+                textbutton _("Keyboard") action SetVariable("last_input_device", "keyboard")
+                textbutton _("Mouse") action SetVariable("last_input_device", "mouse")
 
                 if GamepadExists():
-                    textbutton _("Gamepad") action SetScreenVariable("device", "gamepad")
+                    textbutton _("Gamepad") action SetVariable("last_input_device", "gamepad")
 
-            if device == "keyboard":
+            if last_input_device == "keyboard":
                 use keyboard_help
-            elif device == "mouse":
+            elif last_input_device == "mouse":
                 use mouse_help
-            elif device == "gamepad":
+            elif last_input_device == "gamepad":
                 use gamepad_help
 
 
@@ -3776,7 +4670,7 @@ screen profile_delete_confirm(slot):
                 xalign 0.5
                 spacing 60
 
-                textbutton _("Delete") action [Function(profile_delete_slot, slot, True), Hide("profile_delete_confirm"), Function(renpy.restart_interaction)]
+                textbutton _("Delete") action [Function(profile_delete_slot_ui, slot), Hide("profile_delete_confirm"), Function(renpy.restart_interaction)]
                 textbutton _("Cancel") action Hide("profile_delete_confirm")
 
 
@@ -3802,7 +4696,7 @@ screen profile_copy_overwrite_confirm(source_slot, target_slot):
                 xalign 0.5
                 spacing 60
 
-                textbutton _("Overwrite") action [Function(profile_copy_slot, source_slot, target_slot, True, True), Hide("profile_copy_overwrite_confirm"), Function(renpy.restart_interaction)]
+                textbutton _("Overwrite") action [Function(profile_copy_slot_ui, source_slot, target_slot, True), Hide("profile_copy_overwrite_confirm"), Function(renpy.restart_interaction)]
                 textbutton _("Cancel") action Hide("profile_copy_overwrite_confirm")
 
 

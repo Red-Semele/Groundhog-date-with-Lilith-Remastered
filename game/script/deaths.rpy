@@ -1,8 +1,18 @@
 #Put all the deaths in here as a way to clean up all the other files and also just make this way easier to find deaths to rewrite etc.
 
+
+#This is the time it takes before the narrator can check if the player is doubting to retry.
+define RETRY_DOUBT_DELAY = 120
+
 init python:
-    def ending_title_from_check(ending_id):
-        ending_titles = {
+    def retry_doubt_say():
+        renpy.invoke_in_new_context(renpy.say, n, "Are you having doubts?") #TODO: Rewrite this line and also only do it once enough endings are seen or enough deaths are triggered etc.
+
+screen retry_doubt_timer():
+    timer RETRY_DOUBT_DELAY action Function(retry_doubt_say)
+
+init python:
+    ENDING_TITLES = {
             "reunitedGood": "Reunited",
             "lettingGo": "Letting Go",
             "unseenContent": "Unseen Content",
@@ -21,8 +31,21 @@ init python:
             "leave the world": "Setting For New worlds",
             "end the worlds": "Ending The Worlds",
             "amPossession": "Stolen Voice"
-        }
-        return ending_titles.get(ending_id, "")
+    }
+
+    def ending_title_from_check(ending_id):
+        return ENDING_TITLES.get(ending_id, "")
+
+    def count_unique_endings_seen():
+        # Same sources the ending glitch pool uses: recorded endings plus anything that has been retried.
+        seen = set(getattr(persistent, "seen_endings", None) or [])
+        retry_counts = getattr(persistent, "ending_retry_counts", None)
+        if isinstance(retry_counts, dict):
+            seen.update(retry_counts.keys())
+        return len([ending_id for ending_id in seen if ending_id in ENDING_TITLES])
+
+    def count_total_endings():
+        return len(ENDING_TITLES)
 
     def increment_ending_retry_count(ending_id):
         if not ending_id:
@@ -166,6 +189,7 @@ label restaurant_deaths:
                                     jump gameOver
                                 "Show the death narration.":
                                     pass
+
                         if not forcedOrder == "orange":
                             n "For a moment you get lost in your thoughts."
                             n "You don't have much time to think, as pretty much right at that moment [persistent.date] walks back to [date_pos] chair."
@@ -174,16 +198,69 @@ label restaurant_deaths:
                             n "Just as [date_sub] [conj('date', 'speaks', 'speak')] those words, almost by magic you can see a waitress heading your way." #TODO: It would be funny if you could ask her not to say those words because "as by magic" the waitress appeared giving her the food she can't eat. This would not end up working but it would be a funny one-off joke.
                             if get_lilith_current_loop_memory("chinese").get("lilithKungPao", False):
                                 n "She arrives with the food, as she does you feel your stomach rumble with anticipation."
-                                jump chinese_kungPaoSavoring
-                            if peking == True:
-                                n "She arrives with your double plates of Peking duck, [persistent.date] and you immediately dig in."
-                            if orange == True:
-                                n "She arrives with your orange chicken and [persistent.date]'s peking duck, the two of you immediately dig in."
+                                call chinese_kungPaoSavoring
+                            else:
+                                if peking == True:
+                                    n "She arrives with your double plates of Peking duck, [persistent.date] and you immediately dig in."
+                                if orange == True:
+                                    n "She arrives with your orange chicken and [persistent.date]'s peking duck, the two of you immediately dig in."
                             
 
                             n "[date_sub!c] [conj('date', 'takes', 'take')] a break from [date_pos] food and looks at you for a moment."
-                            l "I'm actually glad we could meet here, there's something I want to tell you."
-                            n "Before [persistent.date] can finish [date_pos] sentence [date_pos] face starts swelling."
+
+                            if get_lilith_current_loop_memory("chinese").get("lilithKungPao", False):
+                                #TODO: Also only make her says this if her love is high enough and you did not force her to eat something else.
+                                if get_lilith_current_loop_memory("chinese").get("playerAskedLilithToTakeThingsSlowly", False):
+                                    l "You know, back there I gave it some thought and I think you might be right."
+                                    l "I was rushing our next date."
+                                    l "But the truth is, I was rushing this one aswell."
+                                    l "I might have forced myself to put myself out there once again. It's just been so long since I've felt something like..."
+                                    n "[date_sub!c] [conj('date', 'gestures', 'gesture')] [date_pos]hand to you and makes a circling motion, as if trying to encompass something intangible."
+                                    l "Something like this."
+                                    l "You see, I have family I deeply care about, both by blood and by choice."
+                                    l "That small but tight-knit circle of people means the world to me."
+                                    l "But inside me there has been this gnawing feeling, this hunger."
+                                    l "A void that can only be filled with what I have been missing for so long."
+                                    l "Love. Well, romantic love I suppose. Since I am lucky enough to be loved deeply in all the other different forms and to reciprocate that to those that love me aswell."
+                                    l "Perhaps because I am so well supported on those ends the longing is all the more noticeable?"
+                                    l "Yet for how badly I crave it, it doesn't really come easily to me."
+                                    l "Some people believe in love at first sight but to be honest, for me it usually takes months of knowing someone before I might grow any feelings like that."
+                                    l "That's not exactly the easiest of methods... since by then usually we are already pretty good friends and I wouldn't want to risk ruining that by telling them how I feel."
+                                    l "Because I deeply value them I often ended up just saying nothing."
+                                    l "Then when I do say that, they usually don't feel the same. Sometimes that strengthens our bond and we can move past it together, but other times I end up losing someone important to me..."
+                                    l "As horrible as that is, I have somewhat come to terms with it. The thing that is harder to accept is that it takes so long to feel that same love for someone new all over again."
+                                    l "It can easily end up taking me years in between each seperate time."
+                                    l "Then when I feel it there's always the chance of it not being reciprocated, making me feel as if time is running out."
+                                    l "I think that somewhere along the line I grew... frustrated somewhat about often getting the short end of the stick."
+                                    l "Not so much with the people who rejected me as I have no hard feelings towards them, but moreso with myself and how hard it is to find something I want so badly."
+                                    l "Maybe coming here was an attempt to change that pattern. What you told me before made that clear to me..."
+                                    l "Or perhaps it was always clear but it just forced me to acknowledge it for myself."
+                                    l "I am very sorry if that makes you feel used in any way, but I do genuinely think you are great!"
+                                    l "Otherwise I wouldn't even have considered going on this date with you specifically."
+                                    l "That's why I wanted to ask if you wouldn't mind being friends with me?"
+                                    l "I know this date didn't go as planned, but I thought it was important to be honest with you so neither of us gets hurt in the long run." #TODO: For here use the game over line something something your date didn't go as expected
+                                    menu:
+                                        "I'd like to be friends with you.":
+                                            $ friendzone_ending = "friends"
+                                            jump friendzone_ending_friends
+
+                                        "I don't think I can do that, I'm sorry.":
+                                            $ friendzone_ending = "split"
+                                            jump friendzone_ending_split
+                                else:
+                                    l "I'm actually glad we could meet here, there's something I want to tell you."
+                                    #TODO: Continue this, here she still manages to convey her feelings.
+                            else:
+                                if get_lilith_current_loop_memory("chinese").get("playerAskedLilithToTakeThingsSlowly", False):
+                                    l "You know, back there I gave it some thought and I think you might be right."
+                                    l "I was rushing our next date."
+                                    l "But the truth is..."
+                                    #TODO: Continue this, she doesn't manage to say what she wants to say as her allegry flares up.
+                                    l "filler"
+                                else:
+                                    l "I'm actually glad we could meet here, there's something I want to tell you."
+                                    n "Before [persistent.date] can finish [date_pos] sentence [date_pos] face starts swelling."
+
                         else:   
                             n "Suddenly, the silence gets broken by the sounds of gasping."  
                             n "As you look up from your plate you confirm what you already knew."
@@ -571,6 +648,7 @@ label am_possession_ending: #TODO: This should be a possible ending thing. Rewri
 
     $ lilithAliveEnding = True
     $ ending_check = "amPossession"
+    #Top text: Two branches, bound by bindweed. A rotten apple dangles inbetween.
     jump gameOver
 menu restaurant_death_2_preventedRockChoice:
     "I'm fine, but what about you?":
@@ -668,62 +746,176 @@ label preventedRockChoice_casualties_2:
                 jump rockMode_neverEnding
 
 label rockMode_neverEnding:
-    n "So [persistent.date] and you did exactly that, living each new unseen day as if it were your first and last."
-    n "The death and destruction that the loop brought along did not seem to cease. Through all your time travelling together disaster always was the third travelpartner in your duo."
-    if rockMode_rockBand:
-        #Changeableword here is the rockband name
-        n "Together you started dreaming up songs based on the things you saw for [changeableWord]. These songs were intimate, projects only ever heard in your minds."
-        n "There was always some hope that someone else might hear, but if they did they never made it known to you. Still, in truth the two of you knew the songs were just for you so it really didn't matter much."
-    
-    if neverEndingVariety == "fantasy":
-        n "You used these adventures as inspiration for the fantasy story you and [persistent.date] had been crafting together."
-        n "Over time you added more and more details to the story to the point of making it increasingly convoluted."
-        n "What once started out as a simple idea became a decalogy, of one timeline splitting off into eigtht, only for them to converge back in the end."
-        n "Each of those eight seperate timelines had it's own unique world and characters, some of which crossed over into eachother with seemingly no real chronology to the point where you could read the eight books in any order."
-        n "Eventually the story became so convoluted that after a few grueling years of tying everything back together in a sensible bow the two of you pivoted to creating some new stories, simpler ones."
-        n "After a few hundred of these you felt your creativity wrung dry, every story you ever wanted to tell had been told."
-        n "That's not all there was to it however."
+    if rockMode_endingVariant == "split":
+        n "In truth, that resignation was the last time you ever saw [date_obj]."
+        n "After that fateful day your once entangled paths diverged ever further away from each other."
+        n "Much like the universe itself where all of it's parts only separate further and further over time."
+        n "Then again, to liken it to that might be unfair, as the universe merely chases entropy."
+        n "You however had a conscious choice, this was your own doing."
+        n "You were given chances to redeem yourself up until the very end, yet you did not grab them. Perhaps you did not even grasp them?"
+        n "However, this might be the end of something, but it's not the end of the road."
+        if persistent.lilithAliveAndRetriedCounter > 2:
+            n "After all, you don't really seem to be someone who sticks to one end, isn't that right?"
+        n "You might have messed up before, but perhaps you can be of more help to others?"
+        n "Keep floating there in this lonely universe and try bringing company to those that need it."
+        n "You cannot undo the past but you can change the future."
+        n "Or you can cement it even further into place."
+        n "It really is your choice, let's hope you make the right one."
+        #TODO: Give the below text a nametag, it's an asteroid
+        "Oh god oh no oh god oh please, is someone there?"
+        n "What- you're kind of interrupting my ending narration."
+        "Ending? Are you Death?"
+        menu:
+            "Yes I am.":
+                #TODO: Only if the raven has been awoken can you say you are death.
+                "Oh good, my prayers have been answered."
+                "You see, I was created for one thing, to collide with the earth."
+                "To finally know the touch of another, and to regift that goodness."
+                "Yet as I have been speeding towards her for milenia I could not help but take notice of the fleas living on her."
+                "They are quite an amusing bunch I must admit. Each flea has the lead role in their own little show. I love to just watch them run about the place while I make up stories about them in my mind."
+                "Besides, even if not every flea might agree, there is also a bit of an overlapping narrative going on."
+                "They all are an extra on this broader show of \"life\"."
+                "Meanwhile I'm merely a speck of dust on the camera, if that."
+                "Yet I'll only begin getting closer and closer with earth."
+                "Slowly all the camera will record is dust."
+                "Now sure, the show does have it's ups and downs and I do know earth has a... complicated relation with her fleas."
+                "But I cannot bare the thought of snuffing out so many little aspects that make her, well her."
+                "That's why it's best for me to stay far far away. Yet this is my fated trajectory. No matter how hard I try, I cannot steer clear of it."
+                "Please, if my act of love truly will bring so much pain, then let this be my act of love instead."
+                "Spare them, spare her and unmake me."
+                menu:
+                    "I shall see what I can do.":
+                        "Oh thank you, thank you! That's all I ask of you."
+                        "Life has not been kind to me, so it's comforting for Death to be at last." #TODO: This will be called back on later as Death is not merely just dying, but also changing situations, so in their wish to be destroyed they'll get rerouted instead and the earth's "fleas" will watch with awe as it passes them by
+
+                    "We cannot exist without hurt.":
+                        #TODO: This is a bit of a weaker spot logically wise, probably think it through a bit more
+                        "Then let the anguish I feel in their place be that hurt."
+                        "Let my suffering be the price that gets paid."
+                        "I will feel it as much as you need be, whatever saves them."
+                        "I cannot destroy the things bringing my existence meaning."
+                        "Let my present be that they'll never have to bare my pressence."
+                        menu:
+                            "Are you truly sparing them?":
+                                "I- Have you gone mad? Is this a joke?"
+                                "I will accidentally hurt them if I come too close."
+                                menu:
+                                    "Yet so many others will hurt them without a second thought.":
+                                        "Filler"
+
+        
+    elif rockMode_endingVariant == "sown":
+        n "You managed to patch things up somewhat and stitched together a path on the very verge of divergence."
+        n "However, the seams are exposed and you are not yet fully redeemed. Every thread is a sorrowful reminder of your actions."
+        n "Despite those the two of you move forward, even if things undeniably aren't the same anymore."
+        n "Every step is taken with great caution, watching for any tears that could form in the fabric."
+        n "It never comes, and so the two of you proceed, together but with some necessary distance in between."
+        n "You wish it did not have to be like that, but then again it was your doing that led to this and the only alternative is to walk this path alone."
+        n "Throughout your journey you see many different things together. You sometimes even feel [date_pos] smile at those wondrous sights but you merely catch glimpses of [date_pos] mind, not the meandering depths you were privy to before."
+        #TODO: Fill this out some more? The wound might heal a bit more although it will never truly be the same.
     else:
-        n "Your adventures grew more and more isolated from other people as to not have them accidentally be involved in that destruction."
-        n "You could say that it was a deeply lonely existence. Luckily you had [date_obj] as [date_sub] had you."
-        n "That made it a whole lot less lonely. Together you'd watch the world you knew slowly but undeniably replace bits and pieces of itself until there's nothing left of the original world you remembered."
-    n "Around this time it grew harder and harder to find things to talk about with [persistent.date]. Based on the sometimes weekslong silences, you guess [date_sub] felt the same."
-    if rockMode_rockBand:
-        n "Even the music the two of you once constantly made had been slowly dwindling down in its rapid creation."
-    n "It's not that you don't want to desperately break that silence but you have already spoken every possible sentence you could think of a hundred times before. Every unique moment has already been relived countless times."
-    n "The two of you have delved deeper into eachother than anyone ever had or would, and you have reached the bottom."
-    n "Luckily the new world brought some distraction from that truth. It brought something to delve into other than eachother." 
-    n "The two of you explored the new world, every piece your unwanted tag-along permitted you to. That new world gave you new things to discuss once more."
-    n "However that only was a temporary solution, the new things of that world ran out more rapidly than one would have thought."
-    n "Then the process repeats itself with the next new world, and the one after that. Afterall, you got nothing but time."
-    n "This went on and on until you began seeing patterns in these worlds that were supposed to be fresh and exciting."
-    n "At first you didn't mind, as it was merely some aspects you began to recognise here and there, others were still plenty unknown and exciting to discover."
-    n "Still, sooner than later you began to recognise more things than you didn't."
-    n "Eventually things began to grow stale, boring. The few things the two of you could still talk about grew as repetive as the rest."
-    n "The two of you stopped talking, not just for weeks, but for months, years. Possibly decades, at this point it was very hard to tell the flow of time."
-    n "Most of the time you just found yourself tuning all of reality out, sleeping without needing to sleep. Letting it all wash over you without ever even being conscious of whatever washed over you."
-    n "One of the only things that drew you out of your daze were disasters, those were harder to predict than afterall. Those still were something to marvel at, albeit with a slight bit of shame for watching something so sick."
-    n "Floods, supervolcanic eruptions, gigantic earthquakes, the evaporation of the oceans. The end of all complex life."
-    n "Yet you kept existing, so did [date_sub]. The two of you only awoken during these horrible disasters. After a while the smaller ones even not disturbing your deep slumber anymore."
-    n "During these moments of waking you were confused, dazed. Not sure of who, or what you were anymore. Even then the pain in your mind deterred you from trying to figure that out for too long."
-    n "The only thing you are sure of is that you were once human, then you were a rock and now you are merely atoms that once were a rock that once was a human."
-    n "The flow of time combined with these disasters not killing you, but slowly eroding you into many different pieces. Each piece being sentient, enough to be aware of the pain of being so."
-    if neverEndingVariety == "time":
-        n "It seems the two of you truly did have nothing but time..."
-    n "Those pieces don't float, or fly, or anything like that. They just are, sometimes in different places than where they were."
-    n "Sometimes one of those pieces, out of sheer coincidence happens to be somewhere where a part of [persistent.date] is."
-    n "They know each piece of [date_obj] better than themselves. Likewise, that piece knows them better than [date_pred]."
-    n "So they just silently float by. Reacting no different than if either party weren't part of this meeting of pure chance."
-    n "But one day this meeting goes differently. One of your pieces suddenly feels something bubble up inside of them."
-    n "A sense of recognition. A deep loneliness it tried sleeping through."
-    n "Yet most importantly, a promise it had made. In this lifetime, or in another? It was hard to say."
-    n "Even the promise itself was hard to think of, except that it was just that, a promise. The concept was almost too big to grasp but this tiny piece of sentient rock found itself thinking one word."
-    n "One word that would start it all over again."
+        n "So [persistent.date] and you did exactly that, living each new unseen day as if it were your first and last."
+        n "The death and destruction that the loop brought along did not seem to cease. Through all your time travelling together disaster always was the third travelpartner in your duo."
+        if rockMode_rockBand:
+            #Changeableword here is the rockband name
+            n "Together you started dreaming up songs based on the things you saw for [changeableWord]. These songs were intimate, projects only ever heard in your minds."
+            n "There was always some hope that someone else might hear, but if they did they never made it known to you. Still, in truth the two of you knew the songs were just for you so it really didn't matter much."
+        
+        if neverEndingVariety == "fantasy":
+            n "You used these adventures as inspiration for the fantasy story you and [persistent.date] had been crafting together."
+            n "Over time you added more and more details to the story to the point of making it increasingly convoluted."
+            n "What once started out as a simple idea became a decalogy, of one timeline splitting off into eigtht, only for them to converge back in the end."
+            n "Each of those eight seperate timelines had it's own unique world and characters, some of which crossed over into eachother with seemingly no real chronology to the point where you could read the eight books in any order."
+            n "Eventually the story became so convoluted that after a few grueling years of tying everything back together in a sensible bow the two of you pivoted to creating some new stories, simpler ones."
+            n "After a few hundred of these you felt your creativity wrung dry, every story you ever wanted to tell had been told."
+            n "That's not all there was to it however."
+        else:
+            n "Your adventures grew more and more isolated from other people as to not have them accidentally be involved in that destruction."
+            n "You could say that it was a deeply lonely existence. Luckily you had [date_obj] as [date_sub] had you."
+            n "That made it a whole lot less lonely. Together you'd watch the world you knew slowly but undeniably replace bits and pieces of itself until there's nothing left of the original world you remembered."
+        n "Around this time it grew harder and harder to find things to talk about with [persistent.date]. Based on the sometimes weekslong silences, you guess [date_sub] felt the same."
+        if rockMode_rockBand:
+            n "Even the music the two of you once constantly made had been slowly dwindling down in its rapid creation."
+        n "It's not that you don't want to desperately break that silence but you have already spoken every possible sentence you could think of a hundred times before. Every unique moment has already been relived countless times."
+        n "The two of you have delved deeper into eachother than anyone ever had or would, and you have reached the bottom."
+        n "Luckily the new world brought some distraction from that truth. It brought something to delve into other than eachother." 
+        n "The two of you explored the new world, every piece your unwanted tag-along permitted you to. That new world gave you new things to discuss once more."
+        n "However that only was a temporary solution, the new things of that world ran out more rapidly than one would have thought."
+        n "Then the process repeats itself with the next new world, and the one after that. Afterall, you got nothing but time."
+        n "This went on and on until you began seeing patterns in these worlds that were supposed to be fresh and exciting."
+        n "At first you didn't mind, as it was merely some aspects you began to recognise here and there, others were still plenty unknown and exciting to discover."
+        n "Still, sooner than later you began to recognise more things than you didn't."
+        n "Eventually things began to grow stale, boring. The few things the two of you could still talk about grew as repetive as the rest."
+        n "The two of you stopped talking, not just for weeks, but for months, years. Possibly decades, at this point it was very hard to tell the flow of time."
+        n "Most of the time you just found yourself tuning all of reality out, sleeping without needing to sleep. Letting it all wash over you without ever even being conscious of whatever washed over you."
+        n "One of the only things that drew you out of your daze were disasters, those were harder to predict than afterall. Those still were something to marvel at, albeit with a slight bit of shame for watching something so sick."
+        n "Floods, supervolcanic eruptions, gigantic earthquakes, the evaporation of the oceans. The end of all complex life."
+        n "Yet you kept existing, so did [date_sub]. The two of you only awoken during these horrible disasters. After a while the smaller ones even not disturbing your deep slumber anymore."
+        n "During these moments of waking you were confused, dazed. Not sure of who, or what you were anymore. Even then the pain in your mind deterred you from trying to figure that out for too long."
+        n "The only thing you are sure of is that you were once human, then you were a rock and now you are merely atoms that once were a rock that once was a human."
+        n "The flow of time combined with these disasters not killing you, but slowly eroding you into many different pieces. Each piece being sentient, enough to be aware of the pain of being so."
+        if neverEndingVariety == "time":
+            n "It seems the two of you truly did have nothing but time..."
+        n "Those pieces don't float, or fly, or anything like that. They just are, sometimes in different places than where they were."
+        n "Sometimes one of those pieces, out of sheer coincidence happens to be somewhere where a part of [persistent.date] is."
+        n "They know each piece of [date_obj] better than themselves. Likewise, that piece knows them better than [date_pred]."
+        n "So they just silently float by. Reacting no different than if either party weren't part of this meeting of pure chance."
+        n "But one day this meeting goes differently. One of your pieces suddenly feels something bubble up inside of them."
+        n "A sense of recognition. A deep loneliness it tried sleeping through."
+        n "Yet most importantly, a promise it had made. In this lifetime, or in another? It was hard to say."
+        n "Even the promise itself was hard to think of, except that it was just that, a promise. The concept was almost too big to grasp but this tiny piece of sentient rock found itself thinking one word."
+        n "One word that would start it all over again."
+        #Ending
+        $ lilithAliveEnding = True
+        $ ending_check = "neverEnding"
+        #Top text: Ancient roots, slowly drifting apart
+        $ persistent.rockMode = False
+        jump gameOver             
+
+label friendzone_ending_friends:
+    
+    n "Perhaps you too have been losing sight of why you really came here?"
+    n "I suppose it's easy to let a goal cloud our mind if we hone in on it and only it."
+    n "There is nothing wrong with being dedicated to a goal, as long as it does not steer you off the path."
+    n "The two of you, throughout your time together across many different loops shared some great moments."
+    n "However each time you try to end up with [date_obj] things instead just end for the worse."
+    n "Perhaps it's a sign that it wasn't meant to be? Yet that doesn't necesarilly mean things have to end here."
+    n "You have a great thing going already, don't you? Otherwise, why would you keep coming back even after saving [date_obj]?"
+    n "Is it because you want to spend more time together?"
+    n "The good news is you can do this as friends aswell. The truth is we often try to fit things into boxes, when they really have no business getting stuffed in there."
+    n "Nothing is stopping you from maintaining a meaningful connection as friends."
+    n "So perhaps you need to let go of the goal you were clinging to? To find new meaning beyond it."
+    #TODO: Rewrite the below part a bit better and continue it some more.
+    n "The two of you keep being a part of each other's lives. Always being there in times of need, but also in times of laughter."
+    n "The truth is you two might be each other's closest friends."
+    n "In fact you attend her wedding as [date_obj] best man."
+    n "Then later, [date_sub] [conj('date', 'attends', 'attend')] yours, Ron taking care of the pictures."
     #Ending
     $ lilithAliveEnding = True
-    $ ending_check = "neverEnding"
+    $ ending_check = "friends"
     $ persistent.rockMode = False
-    jump gameOver             
+    #Top text: Two branches interwoven, sharing different blossoms.
+    jump gameOver
+
+label friendzone_ending_split:
+    n "There is no shame in letting things simply end."
+    n "We humans tend to prefer continuity, yet endings are the most natural things that exist."
+    n "Just as our roads are converged for a brief time they soon will diverge aswell, wheter by choice or not."
+    n "Is it then bad to make that choice rather than to have it made for you?"
+    n "It is not because the path that once belonged to the two of you ends here that everything behind you is, well, behind you."
+    n "In fact, the entire future, all that's in frong of you, is in front of you because of the paths you took, the choices you made and the people you met."
+    n "Yes you will go seperate ways many times in your life and in truth it might always sting a little at the very least."
+    n "Yet another truth is for as many people will walk out of your life, just as many will walk back in."
+    n "So like that you wave goodbye to [persistent.date], somewhat sad yet still smiling because your path keeps going, and so does [date_obj]'s."
+    n "Your smile only grows as you notice the many other intersections yet to come in the distance."
+    #Describe the path a little? Maybe even make it a multiple choice where you can choose how you live your life before dying.
+    n "Eventually, after a long road you finally reach the end. Your end."
+    #Ending
+    $ lilithAliveEnding = True
+    $ ending_check = "seperateWays"
+    #A branch leaving another, yet meeting many more, full of blossoms.
+    $ persistent.rockMode = False
+    jump gameOver
 
 label car_death:
     $ persistent.runAwayLilith_counter += 1
@@ -810,6 +1002,7 @@ label car_death:
 
             $ lilithAliveEnding = True
             $ ending_check = "badDate"
+            #One branch flowing way from another that tries to catch up.
             $ persistent.lildeaths -= 1
             $ persistent.gallery_unlocked = True
 
@@ -1393,10 +1586,13 @@ label treeOfLife_gate:
     jump gameOver
 
 label treeOfLife:
-    mt "What do you seek so deep into this code?"
+    mt "...Clever."
+    mt "You dug so deep you have found yourself back at the roots."
+    mt "What is it that you seek?"
     #TODO: The arborist is the arbiter aswell have a little bit more text talking about him and for certain dialgoue chance his name to arbiter
     #TODO: if you say you seek an end and are seen as the ravenprince by the trinity, then you will get the option to cut the tree of life. The tree of life are all the branches of the story.
     #If you cut the root then this world and all worlds sprouting from it will ceease, causing no more suffering but also no more joy.
+    #You can also attempt to plant the heart into the ground but the arborist will put a stop to it making a reference to the looping forest with the stone in it
     $ treeOfLifeSoughtAnswer = player_input("I seek...")
     $ treeOfLifeSoughtAnswer = treeOfLifeSoughtAnswer.strip()
     $ treeOfLifeSoughtAnswer = treeOfLifeSoughtAnswer.lower()
@@ -1414,17 +1610,21 @@ label treeOfLife:
             renpy.say (mt, "Well... ")   
             renpy.jump("treeOfLifeConclusionGoodEnding")
         elif "for this eternal suffering to cease" in treeOfLifeSoughtAnswer:
-            renpy.say (mt, "Thou areth what thou seeketh and thy seeketh the end. Areth thou the reaper? Then soweth what thou reaps.")
+            renpy.say (mt, "Thou areth what thou seeketh and thou seeketh the end. Areth thou the reaper? Then soweth that death which thou will reap.")
             renpy.say (mt, "This world was birthed for one like you and now it will die for one like you.")
             renpy.jump("cutDownTreeOfLife")
         elif "the one responsible" in treeOfLifeSoughtAnswer:
             renpy.say (mt, "There are many. Although I suppose you mean Him.")
             renpy.say (mt, "Very well, I'll bring you there.")
-            renpy.jump ("meetTheGooseOrDev")
+            renpy.jump ("meetTheGooseOrDev") #TODO: Here open the curtains and move you to the start of the curtains, at the end of which you meet the goose
         elif "that which does not exist" in treeOfLifeSoughtAnswer:
             renpy.say (mt, "We shall mourn forevermore the unborn. The fruit it never bore.")
             renpy.say (mt, "Eternally belated yet elusive before.")
             renpy.say (mt, "A wall, without a door.")
+            renpy.say (mt, "Yet do not so soon, too soon, be sure.")
+            renpy.say (mt, "Does beyond it lie all or nothing more?")
+            
+        
             #The thing is, what was there before the wall? An emptiness? The path you wanted to take? When something is but mere potential, it still exists, in a form, in any form.
             renpy.full_restart()
         else:
@@ -1447,7 +1647,19 @@ label treeOfLifeConclusionGoodEnding:
 label cutDownTreeOfLife:
     #TODO: Filler, you cut down the tree of life, it forms a crack on the screen spreading out into a tree formation and then shatters the glass.
     #THen the trinity comes to pick you up to leave for another world. You once again can choose which world to leave for/if to leave at all. You can also just sit with the shards of this world as you mourn what never could be.
+    mt "This tree has quite a few roots, perhaps even more branches."
+    mt "You have spent quite some time nurturing it, admiring just how far it has grown."
+    mt "Yet you wish to cut it down?"
+    mt "Is it perhaps because it did not grow the way you desired?"
+    mt "Or has a sickness found itself into the very ground it feeds upon?"
+    mt "Whatever the reason, cutting it down will have consequences."
+    mt "No longer new life will sprout from its branches, however it will also not have to suffer anymore."
+    mt "Perhaps this is a mercy? Or perhaps it's a doomed fate."
+    mt "The result will be the same. Nothing will remain except the empty spot where something stood before."
     $ ending_check = "end the worlds"
+    #Rot at the roots
+    m "Perhaps that was the kindest thing you could do. She did not deserve to endure all that suffering over and over again."
+    #TODO: Fill this further in
     jump gameOver
 
 label meetTheGooseOrDev:
@@ -1469,112 +1681,7 @@ label meetTheGooseOrDev:
     menu:
         "I wanted to have a chat with you.":
             gd "Sure, ask away! I'll try to answer as best as I can."
-            menu askGooseDev:
-                "Are you the real developer?":
-                    gd "Well, as real as you could meet in here. I am an avatar of Him, of me."
-                    gd "But not like those other puppets I put parts and pieces of myself mixed with others into."
-                    gd "I am meant to be Him. So I'd feel inclined to answer your question with \"yes\"."
-
-                "Why did you make this game?":
-                    gd "Honestly I'm not entirely sure."
-                    gd "I think it started out of adoration for this other game called \"Save the Date\" and it's mechanics and the point it tried to convey."
-                    gd "That game is probably what started my love for timeloops in general."
-                    gd "Then later on it began being my anchor to the world of the living for a while, just as writing poems had been Lilith's." #TODO: Have this line only show up if lilith told you that in the kokiri forest.
-                    gd "Yet when that anchor was no longer needed I wanted to desperately finish the game to finally get to share it. At that point it had already become quite big so it was far from easy."
-                    gd "I ported my work from Quest to Renpy since it began struggeling with my expectations for the game."
-                    gd "So in a way it became a way to learn how to use a new engine and code in a new language."
-                    gd "Then after quite a while it also became a collaboration for the artwork."
-                    gd "So in a way as the game grew I got to grow along with it."
-                    gd "Yet I suppose my main goal besides growing in my craft was to make a game that could mean something to someone like you just like it had meant something to me."
-
-                "Is there a good ending?":
-                    gd "Absolutely! But perhaps not in the way you might be expecting."
-                    gd "Afterall, what is \"good\"? ...Is that a bit pretentious of me to ask?"
-                    gd "Just call me pretentious goose in that case."
-                    $ fritfood = gooseDev
-                    $ gooseDev = "pretentious goose"
-                    gd "Just kidding, just kidding. Do not actually call me that."
-                    $ gooseDev = fritfood
-                    gd "What I mean is that there are definetly endings where [persistent.date] lives. Yet in most of them you don't end up together."
-                    gd "Do you still consider those good outcomes? If so, great! There are quite a few endings just like it."
-                    gd "Then again, what even counts as an \"ending\"? Is an ending the conclusion to a story? If so, does you continueing to play this game mean what you already saw weren't endings?"
-                    gd "Or is an ending merely a point where the game doesn't flow forward anymore, causing the player to go back to an earlier point to continue playing?"
-                    gd "Does that mean the game overs also count as endings?"
-                    gd "Also, who is the game to call something an ending? One dialogue line starts and ends each time the next comes up."
-                    gd "Couldn't every line be seen as an ending in a way? Perhaps not the most satisfying of endings..."
-                    gd "Maybe you need to win or reach your goal to find a statisfying ending in one of those lines."
-                    gd "But what is to stop you from stopping when it looks like you reached that, before it would be ripped away from you?"
-                    gd "You control when that next line drops so it could very well just never happen if you wish it so."
-                    gd "If you never watch the death of a movie character, does that mean they never die? At least in your version of the story?"
-                    gd "So I would say there are quite a few good endings even if some would not be very traditional to how you would define an ending."
-                    gd "However, if you are looking for a traditional ending where the two of you live happily ever after you might find yourself searching for a while."
-
-                "Why do you kill [persistent.date] over and over?":
-                    gd "Believe me, I take no pleasure in doing so."
-                    gd "In a way they are quite similar to me, since I put a lot of parts of myself throughout the years into [date_obj]."
-                    gd "However, it is the basis of this entire game, without it there would be no incentive for you to try to find a way to save [date_obj]."
-                    gd "Which would mean no story to tell, and no story to tell would mean no game to play."
-                    gd "So in a way the very reason [date_sub] [conj('date', 'is', 'are')] alive is because [date_sub] [conj('date', 'dies', 'die')]."
-                    gd "So [persistent.date] very much is the key. Not just the deaths, but just the act of potentially messing up the date. It all gives meaning to the gameplay."
-                    gd "Well, someone would might roll their eyes at me calling it \"gameplay\" but I think you get the point."
-
-                "What is the message of the game?":
-                    gd "Honestly I was hoping you would know..."
-                    gd "I have no idea and have just been hoping you would fill in the blanks so I can just nod sagely as if it was all part of the plan."
-                    gd "I'm kidding, well, slightly..."
-                    gd "There is a message but honestly I think whatever you could come up with is infinitely more meaningful to you personally than whatever I could tell you next."
-                    gd "Do you really want me to tell you? Ignorance is bliss afterall."
-                    menu:
-                        "Yes, please tell me.":
-                            gd "To me this game has a few different messages. I think one of the main themes is knowing when to let go of something."
-                            gd "I will admit, even I have a hard time of letting go, afterall there is a reason this game became so massive in the first place."
-                            gd "I just kept adding more and more to it. At first it was out of a place of necessity as I had to keep myself working on the game but later it was moreso because I wanted to flesh out different parts of it more to my current standards."
-                            #TODO: Another message is to create your own story, another is a question about what we do in games and in real life to aquire our goals.
-                        "You know what, you are right. Don't tell me.":
-                            gd "Phew, thank you for that. I didn't want to dissapoint you with my answer."
-                            gd "Now that I think about it, what do you think the message of the game is?"
-                            gd "I could give you a bunch of premade choices but I think this might be more fun."
-                            gd "Just a heads up, your answer will be sent to me- well, the real me."
-                            gd "If you'd rather it stay between the two of us that's totally fine too!"
-                            menu:
-                                "I do not mind.":
-                                    gd "Alright, just thought I'd ask to make sure."
-                                    $ player_message = player_input("What is the message of the game to you?")
-
-                                "Actually, I'd prefer if you kept it between us.":
-                                    gd "No worries at all, I won't tell uhh... myself, the real me, what you said."
-                                    $ player_message = player_input("What is the message of the game to you?")
-
-                                "Actually, I'd rather just not answer at all.":
-                                    gd "Oh I see, that's totally fine aswell! We can just move on in that case."
-
-                            #TODO: fill in more, actually send the message to the discord channel appropriate for it.
-                    
-                "Is there a secret you can tell me?":
-                    "Filler"
-
-                "Are there any references to other games in this one?":
-                    "Filler"
-
-                "What games inspired you?":
-                    gd "Good question! Obviously the game \"Save the Date\" was a big inspiration for me, but there are also others."
-                    gd "For example, \"Slay the Princess\" and \"The Stanley Parable\" based on how you can really fight against the narrative itself."
-                    gd "For the UI I also got a lot of inspiration from \"Scarlet Hollow\", a game by the same developers as Slay the Princess that I thought was really well done."
-                    gd "There are also a few other games that inspired me in different ways, but if you are interested in those you can check out that section in the gallery to learn more."
-
-                "Would you make another game like this one?":
-                    gd "{size=*3}No!{/size} Uhm excuse me. Maybe in the far future? But honestly the scope of this game kind of ballooned out of control and I'd rather work on some smaller things before I tackle something like this once again."
-                    gd "I do have a few fun ideas for games that might borrow a bit from this one in mechanics or settings, there is one other game based on loops I'd like to tackle and a few smaller ones based around the concept of... unusual dates."
-                    gd "The loop game will probably be something I tackle on the sidelines while I work on smaller things to make sure I actually release more than one game in the next ten years."
-
-                "What advice would you give someone who wants to make a game?":
-                    "Filler"
-
-                "Have I seen all the content in this game?":
-                    "Filler"
-
-                "How long have you been working on this game?":
-                    "Filler"
+            call goose_chat
 
 label kokiri_3:
     label kokiri_death_3:
@@ -1859,6 +1966,9 @@ label other_deaths:
                 n "You already know the answer to your question just by reading [dad_pos] body language."
                 d "[persistent.date] didn't make it..."
                 d "[persistent.date_mom] and [persistent.date_sis] are fine, as fine as they could be after losing [persistent.date]."
+                d "Actually, that reminds me, [persistent.date_sis] wanted you to have this."
+                $ equipment_add("Green crystal")
+                d "Apparently it's a keepsake of some kind to remember [persistent.date] by."
                 d "I am also trying to move on, I tell myself it's what [date_sub] would have wanted."
                 d "Besides, I won't make the same mistake as last time, my family needs me more than ever."
                 d "These past two years, most days, I get up and after eating breakfast and brushing my teeth I see them in the mirror, [persistent.date_ghost] and [persistent.date]."
@@ -1999,9 +2109,8 @@ label gameOver:
     $ death_cause = ""
     $ persistent.retry_counter += 1
     n "Your date surely didn't go as planned."
-    #TODO: It would be a nice idea if for the first time as a fakeout the credits would roll but slowly they get replaced by the words Retry which then gets taken over by the red retry effect.
-    $ show_cinematic_bars(sides=["top", "bottom"], size=550, duration=8, curve="ease")
-    pause 8
+    $ show_cinematic_bars(sides=["top", "bottom"], size=550, duration=3, curve="ease")
+    pause 3
 
     $ ending_title_card = ""
     if lilithAliveEnding and ending_check != "":
@@ -2042,6 +2151,7 @@ label gameOver:
     play music sunrise fadein 1.5
     show screen retry_wall
     pause 4
+    show screen retry_doubt_timer
     
    
     #TODO: Add like a glitch effect here maybe? The first time it is definetly allowed to be longer, after that I'd like it to be more subtle but it shows the game "broken" in a way, allowing the player to retry.
@@ -2049,12 +2159,14 @@ label gameOver:
     menu:
         "Retry." if not lilithAliveEnding and ending_check != "Voided":
             hide screen retry_wall
+            hide screen retry_doubt_timer
             if  persistent.kokiri_angry_noretry == True or persistent.chinese_phone_noretry == True:
                 n "So you are going back even when [date_sub] [conj('date', 'asked', 'ask')] you not to?"
                 n "In that case I hope you at the very least don't make the same mistake you did last time."
             jump game_start
         "Retry?" if lilithAliveEnding and ending_check != "Voided":
             hide screen retry_wall
+            hide screen retry_doubt_timer
             $ record_seen_ending(ending_check)
             $ persistent.lilithAliveAndRetriedCounter += 1
             $ lilithAliveEnding = False
@@ -2062,6 +2174,7 @@ label gameOver:
             jump game_start
 
         "Let go." if ending_check == "Voided":
+            hide screen retry_doubt_timer
             $ start_over_reset()
             $ persistent.pictureBookUnlocked = True #Upon the next boot up of the game it should just become a picture book with all kinds of screenshots from the game while you played. Maybe some new art etc.
             $ renpy.quit()

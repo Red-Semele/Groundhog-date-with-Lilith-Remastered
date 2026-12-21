@@ -223,8 +223,8 @@ init python:
 
         def render(self, width, height, st, at):
             # Randomly move the offset of the text's render.
-            xoff = (random.random()-.5) * float(self.square)
-            yoff = (random.random()-.5) * float(self.square)
+            xoff = (fx_random()-.5) * float(self.square)
+            yoff = (fx_random()-.5) * float(self.square)
 
             child_render = renpy.render(self.child, width, height, st, at)
             self.width, self.height = child_render.get_size()
@@ -274,14 +274,14 @@ init python:
             new_color = ""
             # Create a random color using hex values
             for i in range(0,6):
-                new_color += renpy.random.choice(self.color_choice)
+                new_color += self.color_choice[fx_randint(0, len(self.color_choice) - 1)]
             new_color = "#" + new_color
             new_style.add_tags("color=" + str(new_color))
             # Random size
-            rand_size = renpy.random.randint(0,50)
+            rand_size = fx_randint(0,50)
             new_style.add_tags("size="+str(rand_size))
             # Random font
-            rand_font = renpy.random.choice(self.font_list)
+            rand_font = self.font_list[fx_randint(0, len(self.font_list) - 1)]
             new_style.add_tags("font="+rand_font)
             #Apply our style to our Text child
             self.child.set_text(new_style.apply_style(self.orig_text))

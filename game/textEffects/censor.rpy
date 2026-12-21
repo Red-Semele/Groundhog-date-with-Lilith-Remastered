@@ -36,12 +36,14 @@ init python:
             return ""
         return normalize_secret(str(messages[index]))
 
-    def progressive_match_score(line, secret):
+    def progressive_match_score(line, secret, available_chars=None):
         if not line or not secret:
             return 0
 
         text_chars = [ch.lower() for ch in clean_dialogue_text(line) if not ch.isspace()]
         secret_chars = [ch.lower() for ch in secret if not ch.isspace()]
+        if available_chars is not None and any(ch in available_chars for ch in secret_chars):
+            secret_chars = [ch for ch in secret_chars if ch in available_chars]
 
         if not text_chars or not secret_chars:
             return 0
@@ -65,6 +67,21 @@ init python:
         if not isinstance(speakers, (list, tuple, set)):
             return ["Abigail"]
         return [str(s) for s in speakers if str(s).strip()]
+
+    def get_am_voice_lines():
+        pool = getattr(persistent, "am_voice_pool", {})
+        if not isinstance(pool, dict):
+            return []
+
+        collected = []
+        for speaker in get_am_allowed_speakers():
+            lines = pool.get(speaker, [])
+            if isinstance(lines, list):
+                collected.extend(clean_dialogue_text(line) for line in lines if isinstance(line, str))
+        return [line for line in collected if line]
+
+    def get_am_available_characters(lines):
+        return {ch.lower() for line in lines for ch in line if not ch.isspace()}
 
     def split_secret_into_segments(secret_text, max_chars=20):
         text = clean_dialogue_text(secret_text)
@@ -93,9 +110,8 @@ init python:
         return [segment for segment in segments if segment]
 
     def choose_am_voice_line(secret_text=None):
-        pool = getattr(persistent, "am_voice_pool", {})
-        if not isinstance(pool, dict):
-            pool = {}
+        lines = get_am_voice_lines()
+        available_chars = get_am_available_characters(lines)
 
         secret = normalize_secret(clean_dialogue_text(secret_text)) if secret_text else get_active_secret()
         if not secret:
@@ -104,27 +120,15 @@ init python:
         best_line = None
         best_rank = (-1, -1, "")
 
-        for speaker in get_am_allowed_speakers():
-            lines = pool.get(speaker, [])
-            if not isinstance(lines, list):
+        for line in lines:
+            match_count = progressive_match_score(line, secret, available_chars)
+            if match_count <= 0:
                 continue
 
-            for line in lines:
-                if not isinstance(line, str):
-                    continue
-
-                cleaned = clean_dialogue_text(line)
-                if not cleaned:
-                    continue
-
-                match_count = progressive_match_score(cleaned, secret)
-                if match_count <= 0:
-                    continue
-
-                rank = (match_count, len(cleaned), cleaned.lower())
-                if rank > best_rank:
-                    best_line = cleaned
-                    best_rank = rank
+            rank = (match_count, len(line), line.lower())
+            if rank > best_rank:
+                best_line = line
+                best_rank = rank
 
         if best_line is not None:
             return best_line
@@ -294,6 +298,8 @@ init python:
         if not source:
             return "".join(reveal_chars)
 
+        available_chars = get_am_available_characters(get_am_voice_lines())
+        replace_missing = any(ch.lower() in available_chars for ch in reveal_chars)
         result = []
         secret_index = 0
 
@@ -302,6 +308,14 @@ init python:
                 result.append(" ")
                 continue
 
+            while (
+                replace_missing 
+                and secret_index < len(reveal_chars)
+                and reveal_chars[secret_index].lower() not in available_chars
+            ):
+                    result.append(random.choice(UNDER_BED_GARBAGE_CHARACTERS))
+                    secret_index += 1
+
             if secret_index < len(reveal_chars) and ch.upper() == reveal_chars[secret_index].upper():
                 result.append(ch)
                 secret_index += 1
@@ -309,7 +323,10 @@ init python:
                 result.append(censor_block())
 
         while secret_index < len(reveal_chars):
-            result.append(censor_block())
+            if replace_missing and reveal_chars[secret_index].lower() not in available_chars:
+                result.append(random.choice(UNDER_BED_GARBAGE_CHARACTERS))
+            else:
+                result.append(censor_block())
             secret_index += 1
 
         return "".join(result)
@@ -406,14 +423,21 @@ init python:
 
             try:
                 rendered = renpy.substitute(what)
+                substitution_succeeded = True
             except Exception:
                 rendered = what
+                substitution_succeeded = False
 
             who_name = getattr(who, "who", None)
             if who_name is None:
                 who_name = str(who)
 
             if "A.M" in str(who_name).upper():
+                if getattr(persistent, "censorDeal", False):
+                    if not substitution_succeeded:
+                        return _original_say(who, what, *args, **kwargs)
+                    return paced_dialogue_say(who, rendered.replace("[", "[["), *args, **kwargs)
+
                 secret = clean_dialogue_text(rendered)
                 if secret:
                     segments = split_secret_into_segments(secret)
@@ -421,7 +445,7 @@ init python:
                         first_segment = segments[0]
                         first_source = choose_am_voice_line(first_segment)
                         first_what = censor_to_secret(first_source, first_segment)
-                        result = _original_say(who, first_what, *args, **kwargs)
+                        result = paced_dialogue_say(who, first_what, *args, **kwargs)
                         for segment in segments[1:]:
                             renpy.call_in_new_context("am_followup_say", who, segment)
                         return result
@@ -438,7 +462,7 @@ init python:
                     remember_lilith_line(rendered)
                 what = censor_filter(rendered)
 
-        return _original_say(who, what, *args, **kwargs)
+        return paced_dialogue_say(who, what, *args, **kwargs)
 
 
     renpy.say = censored_say

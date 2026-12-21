@@ -26,6 +26,18 @@ init python:
 
     _update_log_path = os.path.join(config.basedir, "update_debug.txt")
 
+    def format_version(v=None):
+        """
+        "alpha-1.5.4.0" -> "Alpha 1.5.4.0", "beta-0.1.0.0" -> "Beta 0.1.0.0".
+        Any other version (full release) -> just the game title.
+        """
+        v = (v if v is not None else config.version) or ""
+        for stage in ("alpha", "beta"):
+            if v.lower().startswith(stage):
+                number = v[len(stage):].lstrip("-_ ")
+                return u"{} {}".format(stage.capitalize(), number).strip()
+        return config.name
+
     def _update_log(msg):
         """Append a timestamped line to update_debug.txt."""
         try:
@@ -133,7 +145,7 @@ screen update_notification():
                 yalign 0.5
                 spacing 16
 
-                text "Update available — v[persistent._update_latest_version]":
+                text "Update available — [format_version(persistent._update_latest_version)]":
                     color "#e0e0ff"
                     yalign 0.5
                     xmaximum 9999

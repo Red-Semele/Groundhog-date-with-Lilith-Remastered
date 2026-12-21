@@ -411,11 +411,11 @@ label gdwl_functions:
             globals()["repeat_variation"] = 0
             globals()["skip_variation"] = 0
             globals()["family_ask"] = 0
-            globals()["chinese_lilithBreakupTrigger"] = 0
-            globals()["chinese_lilith_breakup_pending"] = False
+            globals()["chinese_phoneTimeBeforeCaught"] = 0
             globals()["callsMade"] = 0
             globals()["kokiri_conversation"] = 0
-            
+            globals()["keySeenNow"] = False
+            globals()["keyGot"] = False            
             
             
             globals()["met_check"] = ""
@@ -446,7 +446,7 @@ label gdwl_functions:
                 # Conversation trackers
                 "conversationtracker_poems", "conversationtracker_tellheraboutnarrator", "conversationtracker_questmade", "conversationtracker_abigail", "conversationtracker_david", "conversationtracker_james", "conversationtracker_lila", "conversationtracker_blamedavid", "conversationtracker_poem_window", "conversationtracker_poem_snowwoman", "conversationtracker_poem_shadowman", "conversationtracker_poem_lights", "conversationtracker_poem_bang", "conversationtracker_mayo", "conversationtracker_determinism", "conversationtracker_crosser", "conversationtracker_becomeGame", "conversationtracker_nightmares",
                 # Other flags
-                "abby_askedAboutGameTheme", "nmDetect", "mDetect", "hard_rude", "easy_rude", "demetrius", "adriel", "currentcar", "bookloverTalked", "musicloverTalked", "phone_wrongPassword_graceSystem", "burger_explosion_outside", "onlyDates", "davidPromise", "abbyCalled", "lilaCalled", "jamesCalled", "davidCalled", "policeCalled", "rockMode_rockBand", "rockModeBackToStart", "reunion_davidPresent", "reunion_lilaPresent", "dumboStoryTold", 
+                "abby_askedAboutGameTheme", "nmDetect", "mDetect", "hard_rude", "easy_rude", "demetrius", "adriel", "currentcar", "bookloverTalked", "musicloverTalked", "phone_wrongPassword_graceSystem", "burger_explosion_outside", "onlyDates", "davidPromise", "abbyCalled", "lilaCalled", "jamesCalled", "davidCalled", "policeCalled", "rockMode_rockBand", "rockModeBackToStart", "reunion_davidPresent", "reunion_lilaPresent", "dumboStoryTold", "endRiddleTalk",  
                 # Beach
                 "beachStart_doneBook", "beachStart_doneDunes", "beachStart_doneBeach", "beachStart_doneFriterie", "beachStart_doneIce", "beachStart_doneCinema", "ice", "raintalked",
                 # QOL-settings
@@ -468,9 +468,31 @@ label gdwl_functions:
             else:
                 showContinueTalkKokiri = False
 
-             
-            
-        
+        def dwindlingReturn():
+            values = (
+                riddles[0]["rw"],
+                riddles[1]["rw"],
+                riddles[2]["rw"]
+            )
+
+            # Strictly decreasing
+            if values[0] > values[1] > values[2]:
+                return "decr"
+
+            # Strictly increasing
+            elif values[0] < values[1] < values[2]:
+                return "incr"
+
+            # Decreasing, but not strictly
+            elif values[0] >= values[1] >= values[2] and values[0] != values[2]:
+                return "decr_false"
+
+            # Increasing, but not strictly
+            elif values[0] <= values[1] <= values[2] and values[0] != values[2]:
+                return "incr_false"
+
+            return False
+                
         def progressUpToWoods():
             persistent.lildeaths = 9
             persistent.burger_death_1 = True
@@ -514,6 +536,7 @@ label gdwl_functions:
 
         def allProgress():
             progressUpToWoods()
+            persistent.gallery_unlocked = True
             persistent.kokiri_death_1 = True
             persistent.kokiri_death_2 = True
             persistent.kokiri_death_3 = True

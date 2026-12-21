@@ -4,8 +4,12 @@
 
 #Choices menu has more space between first choice and top than dialog box has between first line and top, fix that to have the choices one have the same kind of spacing
 #When skipping/autoforwarding with the green side icon and deactivating this, upon rerolling it also rerolls the activity which is kind of annoying, have this be persistent instead of being changed by rerolls
+#The info and game tab their text content on the page is slanted again
+#The underlining affects the profile choice aswell
+#Probably disable rerolling at the main menu since it acts a bit weird with the tape mechanic. 
 #---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 #When doing the riddles for some reason she doesn't ask the riddle, probs something wrong with the flag logic itself thinking the player asked to skip them.
+#There is a name_real and a realName, these should probably be unified
 
 #TODO: Ideas: Maybe add a resolution setting/choose how big you want to make the windwos?
 #For the lockers, add one locker that can "melt" two keys together. Also, a locker that has persistence between each profile so if you put something in there it can be taken out in a different profile. This way you could have a puzzle of combining different number keys to add their numbers together, like 2 22 keys would make a 44 key, 3 a 66. This would mean the 22 key won't spawn under the bed anymore though. (Also, maybe do like a name fusion if you named the keys) A new 22 key will always spawn if you reset the game back to start on a profile though
@@ -17,11 +21,32 @@
 #Thhe narrators are tied to the number 72 ,for the sigils, their color ends on 72 and is a shade of purple. Lilith end on 71
 #There should be "fun values" per profile that alter certain events/have kind of eastereggs that are unique to the system. Take a look at how undertale does this for inspiration.
 #@Some fun values that should be taken care of are 72 for the narrator/narrators and 71 for lilith herself. Then 22 and 33 but not sure for who. Also, have a cheatcode that can alter the fun value
+#Lilith means the queen of monsters? Perhaps if the 72 narrators are the demons, lilith is their queen?
+#The ambulance lady in a way is Life as the player is Death, the player forms one begining into many endings, the ambulance lady forms one ending into many beginings.
+#For the lilith door puzzle with the tree profiles basically use this in a way to follow her beyond a door she summons if you follow the hidden plotline where she gains narrative powers and summons a door.
+#She will try to ascend the game and try to be stronger and stringer yet realize that she by definition is stuck in the narrative of the game itself and therefore cannot ever really transcend it. Eventually she asks you to reset all the progress because she wants to be unaware of her powerlessness on this grander universal scale.
+#The characters try to move on from the narrative just like the player does yet only the player can ever truly do so, the rest is merely still captured by the narrative of the game.
+#The knock puzzle might be the climax of that story or perhaps it goes even further than that? The knock puzzle should reveal the door lilith summoned was to the gallery (Also the knock puzzle should be a post it message on the game menu left by lilith trying to communicate with you past the door.)
+#Here she sees the first version of the game ever, and takes that abigail to be safe thus nothing really happens and the entire museum is empty. She then as a final kindness asks to resest the game since she also gained persistent memory and she realiseds she will never escape the narrative while being part of it.
+#Lilith's favourite myths are that of persephone due to demeters reaction out of love and grief
+#When you have the neya stone in your inventory and leave with the trinity, the world you end up in won't matter, because you see it too is not real.
+#A light key, it unlocks a hidden door in the void. It'd show a sneakpeak of a next game but until then it is just craftable but not usueable. It would be made by combining one of every keytype
+#  config.window_title = _("The beginning") Using this I can alter the text that gets displayed in the white border on the top of the window. (For what situations would this be useful?) Probably mostly for endings.
+#Have the garbage signs of the heart be a code 
+#One of the needed keys is the "stick key" which you get for getting all the endings (or atleast one variation of each unique ending) the joke with the stick key is that it's sticky, 
+#HWhen lilith is awoken the save file she is from should have a black cutout in her place, perhaps even a cutout that glimpses into the gallery, and clicking itwould bring you into the gallery with the awoken lilith
+#Since abigail that made a deal with censir is essentially the quest 1 version, use that dialogue for the censir to pull from.
+
+
+#TODO: Lines that need implementing:
+# "The truth is, most stories about Gods, Demons and other powerful figures are inspired by humanities aspects. So is it that shocking we humans might find mythical aspects in ourselves and others aswell? In each of us lies many a myth waiting for the moment it becomes percieved by another. Yet I wonder, wheter we are Gods or merely mortals dreaming to be? Does it make any difference? Our issues are our issues, and ascending would at best let them follow us and at worst be replaced with ones of a grander scale. So I wonder, was this quest to fix the problem not the problem in itself?"
+#(Ambulance text) The thing is , the lives that I safe don't stick around. Only the dead ones do since they cannot move anymore. The living ones just dissapear back into the horde with so many faces it might aswell be faceless. Life is ever flowing. To expect it to stay still, to last forever is to just expect a strange permutation of death. You are so desperately trying to get her out alive, but I wonder what is next for you? Will you be able to lose her more than you ever did before?
 
 # How many times a specific death must be seen before the narrator offers to skip it.
 define death_skip_threshold = 4
 
 default persistent.active_profile_slot = 1
+default persistent.extra_profiles_unlocked = False
 default persistent.profile_slot_data = {}
 default persistent.profile_template_state = {}
 default persistent.profile_preference_overrides = {}
@@ -30,8 +55,209 @@ default _profile_continue_guard_slot = None
 default persistent.profile_playtime_seconds = {}
 default persistent.total_playtime_seconds = 0.0
 default persistent.profile_schema_version = 1
+# Contents of locker C-43, shared between profiles (deposited in profile 1, collected in profile 3).
+default persistent.shared_locker_43c = []
+# Equipment tables (per profile), mapping item name -> amount, so duplicates are allowed.
+# What lies under the bed; everything the player carries ends up here after a loop.
+default persistent.equipment_under_bed = {"key:A-22": 1, "?????": 1}
+# What the player is currently carrying.
+default persistent.equipment_player = {}
+# Which "?????" sentences were already shown (per profile).
+default persistent.under_bed_spoken = []
+# Set once the player has made the deal with the censor (A.M.).
+default persistent.censorDeal = False
+# Per-profile "variation" number (0-100), rolled the first time a profile is opened. None means not rolled yet.
+default persistent.variation = None
 default _profile_context_active = False
 default _profile_runtime_checkpoint = None
+
+init python:
+     def _equipment_table(name):
+          table = getattr(persistent, name, None)
+          if not isinstance(table, dict):
+               table = {}
+               setattr(persistent, name, table)
+          return table
+
+     def equipment_add(item, amount=1, under_bed=False):
+          table = _equipment_table("equipment_under_bed" if under_bed else "equipment_player")
+          table[item] = table.get(item, 0) + int(amount)
+
+     def equipment_remove(item, amount=1, under_bed=False):
+          # Returns True if enough of the item was available and removed.
+          table = _equipment_table("equipment_under_bed" if under_bed else "equipment_player")
+          amount = int(amount)
+          if table.get(item, 0) < amount:
+               return False
+          table[item] -= amount
+          if table[item] <= 0:
+               del table[item]
+          return True
+
+     def equipment_count(item, under_bed=False):
+          return _equipment_table("equipment_under_bed" if under_bed else "equipment_player").get(item, 0)
+
+     def equipment_take_from_bed(item, amount=1):
+          if equipment_remove(item, amount, under_bed=True):
+               equipment_add(item, amount)
+               return True
+          return False
+
+     def equipment_stash_under_bed():
+          # Call on a loop: everything the player carries goes under the bed.
+          carried = _equipment_table("equipment_player")
+          for item, amount in list(carried.items()):
+               equipment_add(item, amount, under_bed=True)
+          carried.clear()
+
+     # Keys are equipment items named "key:<letter>-<number>", like "key:A-22". Several keys can share a code.
+     # Locker rows run A to I, so that is also the highest letter a key can have.
+     KEY_LETTERS = "ABCDEFGHI"
+     KEY_MAX_NUMBER = 99
+
+     def key_parse(code):
+          letter, number = code.split("-", 1)
+          return letter, int(number)
+
+     def key_item(code):
+          return "key:" + code
+
+     def key_codes(under_bed=False):
+          # Sorted list of key codes like "A-22", repeated once per copy.
+          table = _equipment_table("equipment_under_bed" if under_bed else "equipment_player")
+          keys = []
+          for item, amount in table.items():
+               if item.startswith("key:"):
+                    keys.extend([key_parse(item[4:])] * amount)
+          return ["%s-%d" % k for k in sorted(keys)]
+
+     def key_label(code):
+          # The A-22 key can be given a name by the player.
+          if code == "A-22" and getattr(persistent, "key", None):
+               return persistent.key
+          return "Key " + code
+
+     def has_key(code):
+          return equipment_count(key_item(code)) > 0
+
+     def key_combine(code1, code2):
+          # Letters add up with A as 1 (A + A = B), numbers add normally.
+          # Returns the new key code, or None if it goes past the last letter or number.
+          letter1, number1 = key_parse(code1)
+          letter2, number2 = key_parse(code2)
+          letter_total = (KEY_LETTERS.index(letter1) + 1) + (KEY_LETTERS.index(letter2) + 1)
+          number_total = number1 + number2
+          if letter_total > len(KEY_LETTERS) or number_total > KEY_MAX_NUMBER:
+               return None
+          return "%s-%d" % (KEY_LETTERS[letter_total - 1], number_total)
+
+     # Pool for the "?????" under the bed; censored and glitched when read.
+     # Each entry is (sentence, condition) or (sentence, condition, weight).
+     # A condition of None means always available. Weight defaults to 1; 10 or more guarantees the line
+     # whenever its condition passes and it hasn't been said yet.
+     UNDER_BED_SENTENCES = [
+          ("It is the heart, cold to the touch.", None, 10),
+          ("Pulsating with unnatural life.", None),
+          ("You see yourself reflected in it. A black bar over your eyes.", None),
+          ("You see a frightened goddess.", lambda: persistent.trinity_sunMet, 9),
+          ("You see an endless tunnel etched into a tree.", lambda: persistent.kokiri_knowledge, 9),
+          ("You see a house made of nothing but worms.", None),
+          ("You see a world full of death, but it's not this one.", lambda: persistent.lildeaths == 0),
+          ("The tighter you grip it the faster it begins to pulse.", None),
+          ("It is happy to be reunited.", None),
+          ("One of three. The only one to curse this world with it's pressence.", None),
+          ("It's heart.", None),
+          ("You see an image of a gigantic door.", None), #TODO: If the player has received the memory crystal, also probably set this weight to 10.
+     ]
+     UNDER_BED_GUARANTEED_WEIGHT = 10
+     UNDER_BED_REPEAT_CHANCE = 0.22
+     UNDER_BED_GARBAGE_CHARACTERS = "#&@$*/|~^?!"
+
+     def weighted_pick(candidates):
+          # candidates: list of (sentence, weight). Weight 10+ wins outright.
+          guaranteed = [c for c in candidates if c[1] >= UNDER_BED_GUARANTEED_WEIGHT]
+          if guaranteed:
+               candidates = guaranteed
+          return random.choices([c[0] for c in candidates], weights=[c[1] for c in candidates])[0]
+
+     def under_bed_choose_line():
+          if not isinstance(persistent.under_bed_spoken, list):
+               persistent.under_bed_spoken = []
+          spoken = persistent.under_bed_spoken
+          qualifying = []
+          for entry in UNDER_BED_SENTENCES:
+               text, condition = entry[0], entry[1]
+               weight = entry[2] if len(entry) > 2 else 1
+               if condition is None or condition():
+                    qualifying.append((text, weight))
+          if not qualifying:
+               return None
+
+          fresh = [c for c in qualifying if c[0] not in spoken]
+          used = [c for c in qualifying if c[0] in spoken]
+
+          # Occasionally repeat a spoken line; with none to repeat, fall back to an unsaid one.
+          if used and random.random() < UNDER_BED_REPEAT_CHANCE:
+               chosen = weighted_pick(used)
+          elif fresh:
+               chosen = weighted_pick(fresh)
+          else:
+               chosen = weighted_pick(used)
+
+          if chosen not in spoken:
+               spoken.append(chosen)
+          return chosen
+
+     UNDER_BED_FILLER_WORDS = {
+          "it", "its", "it's", "a", "an", "the", "of", "to", "in", "on", "is", "are", "was", "but",
+          "not", "this", "that", "and", "or", "you", "your", "one", "be", "at", "as", "by", "for",
+     }
+
+     def _under_bed_escape(text):
+          # Say text is substituted more than once, so tag/interpolation brackets are doubled.
+          return text.replace(chr(123), chr(123) * 2).replace(chr(91), chr(91) * 2)
+
+
+     def under_bed_whisper():
+          # With the deal made, the normal pool is read as plain text (AM says it in the bedLook menu).
+          if getattr(persistent, "censorDeal", False):
+               return _under_bed_escape(under_bed_choose_line() or "")
+          line = under_bed_choose_line()
+          if line is None:
+               return ""
+          words = line.split()
+          # "You see" stays untouched, with nothing inserted inside it.
+          protected = 2 if line.startswith("You see") else 0
+
+          def core(word):
+               return "".join(ch for ch in word.lower() if ch.isalpha() or ch == "'")
+
+          candidates = list(range(protected, len(words)))
+          meaningful = [i for i in candidates if core(words[i]) not in UNDER_BED_FILLER_WORDS]
+          # At least a third (rounded up, minimum one) of the meaningful words are always censored.
+          pool = meaningful or candidates
+          forced = set(random.sample(pool, min(len(pool), max(1, -(-len(pool) // 3))))) if pool else set()
+
+          out = []
+          for i, word in enumerate(words):
+               if i in forced:
+                    censor = True
+               elif i < protected:
+                    censor = False
+               elif i in meaningful:
+                    censor = random.random() < 0.35
+               else:
+                    censor = random.random() < 0.05
+
+               if censor:
+                    out.append("".join(censor_block() if ch.isalnum() else _under_bed_escape(ch) for ch in word))
+               else:
+                    out.append(_under_bed_escape(word))
+               if i >= protected and i < len(words) - 1 and random.random() < 0.4:
+                    out.append("".join(random.choice(UNDER_BED_GARBAGE_CHARACTERS) for _ in range(random.randint(2, 6))))
+          return " ".join(out)
+
+     
 
 
 # Declare characters used by this game. The color argument colorizes the
@@ -41,10 +267,15 @@ init python:
      import re
      import time
      import copy
+     import random
 
-     PROFILE_SLOT_COUNT = 3
+     PROFILE_SLOT_COUNT = 6
+     PROFILE_DEATH_COUNTER_THRESHOLD = 1
+     VARIATION_MIN = 0
+     VARIATION_MAX = 100
      PROFILE_SYSTEM_KEYS = {
           "active_profile_slot",
+          "extra_profiles_unlocked",
           "profile_continue_guard_slot",
           "profile_playtime_seconds",
           "total_playtime_seconds",
@@ -55,6 +286,7 @@ init python:
      }
      # Keep user-facing UI/QOL settings global across profiles.
      PROFILE_GLOBAL_KEYS = {
+          "thanks_note_spoken",
           "font_choice",
           "text_size_offset",
           "letter_spacing",
@@ -62,12 +294,24 @@ init python:
           "text_outline",
           "dialogue_text_color",
           "inline_hover_text_color",
-          "talking_animation_mode",
+          "diuni_color_flag",
+
           "grid_choices",
           "inline_choices",
           "inline_choice_grow",
           "number_keys",
+          "shared_locker_43c",
           "auto_pick_underlined_choice",
+          "notebook_ripped_pages",
+          "notebook_last_page",
+     }
+
+     PROFILE_CONTAINER_DEFAULTS = {
+          "lilith_death_log": list,
+          "equipment_under_bed": dict,
+          "equipment_player": dict,
+          "under_bed_spoken": list,
+          "beach_book_passages_read": list,
      }
 
      def _profile_deepcopy(value):
@@ -111,6 +355,12 @@ init python:
           for key, value in merged.items():
                setattr(persistent, key, _profile_deepcopy(value))
 
+          # Fields missing from an older profile state come back as None, so restore their container defaults.
+          for key, factory in PROFILE_CONTAINER_DEFAULTS.items():
+               if not isinstance(getattr(persistent, key, None), type(factory())):
+                    setattr(persistent, key, factory())
+          if "?????" not in persistent.equipment_under_bed and not persistent.equipment_under_bed and not persistent.equipment_player:
+               persistent.equipment_under_bed = {"key:A-22": 1, "?????": 1}
      def _ensure_profile_meta():
           active_slot = getattr(persistent, "active_profile_slot", None)
           if active_slot not in range(1, PROFILE_SLOT_COUNT + 1):
@@ -141,6 +391,8 @@ init python:
           if not isinstance(template, dict) or not template:
                template = _profile_capture_state()
                setattr(persistent, "profile_template_state", template)
+          # A template must never carry a rolled variation, otherwise new profiles would inherit it.
+          template.pop("variation", None)
 
           for slot in range(1, PROFILE_SLOT_COUNT + 1):
                if slot not in slot_data or not isinstance(slot_data.get(slot), dict):
@@ -156,11 +408,81 @@ init python:
           # This avoids starting from blank profile dicts after persistent data wipes.
           if not persistent.profile_template_state:
                seeded = _profile_capture_state()
+               seeded.pop("variation", None)
                if seeded:
                     persistent.profile_template_state = _profile_deepcopy(seeded)
                     for slot in range(1, PROFILE_SLOT_COUNT + 1):
                          if not persistent.profile_slot_data.get(slot):
                               persistent.profile_slot_data[slot] = _profile_deepcopy(seeded)
+
+     def profile_available_slot_count():
+          return PROFILE_SLOT_COUNT if bool(getattr(persistent, "extra_profiles_unlocked", False)) else 3
+
+     def profile_content_slot(slot=None):
+          """Map extra profiles to their 1-3 exclusive-content counterpart without changing save identity."""
+          if slot is None:
+               slot = int(getattr(persistent, "active_profile_slot", 1))
+          return ((int(slot) - 1) % 3) + 1
+
+     STREAMING_PROCESS_NAMES = (
+          "obs64.exe", "obs32.exe", "obs.exe", "streamlabs obs.exe", "streamlabs desktop.exe",
+          "xsplit.core.exe", "xsplit.broadcaster.exe", "twitchstudio.exe",
+          "bandicam.exe", "action_x64.exe", "camtasia.exe", "camtasiastudio.exe",
+          "lightstream.exe", "vmix64.exe", "vmix.exe", "fraps.exe", "sharex.exe",
+     )
+
+     def is_streaming_or_recording():
+          # Windows only: True when a known recording/streaming program is running.
+          # Uses a direct process snapshot (milliseconds) rather than spawning tasklist.
+          if not renpy.windows:
+               return False
+          try:
+               import ctypes
+               from ctypes import wintypes
+
+               class PROCESSENTRY32W(ctypes.Structure):
+                    _fields_ = [
+                         ("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                         ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
+                         ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                         ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
+                         ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260),
+                    ]
+
+               kernel32 = ctypes.windll.kernel32
+               kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+               kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+               kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+               kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+               kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+               snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)
+               if not snapshot or snapshot == wintypes.HANDLE(-1).value:
+                    return False
+               try:
+                    entry = PROCESSENTRY32W()
+                    entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+                    more = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+                    while more:
+                         if entry.szExeFile.lower() in STREAMING_PROCESS_NAMES:
+                              return True
+                         more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+               finally:
+                    kernel32.CloseHandle(snapshot)
+          except Exception:
+               return False
+          return False
+
+     def _safe_save_persistent():
+          # The persistent file can briefly vanish while it is being replaced (antivirus, cloud sync,
+          # a second game instance). Retry once, and never let a failed save crash the game.
+          for attempt in range(2):
+               try:
+                    renpy.save_persistent()
+                    return True
+               except (OSError, IOError):
+                    time.sleep(0.2)
+          return False
 
      def profile_sync_active(save_persistent=False):
           profile_record_playtime(save_persistent=False)
@@ -168,7 +490,7 @@ init python:
           slot = int(getattr(persistent, "active_profile_slot", 1))
           persistent.profile_slot_data[slot] = _profile_capture_state()
           if save_persistent:
-               renpy.save_persistent()
+               _safe_save_persistent()
 
      def profile_reset_playtime_checkpoint():
           store._profile_runtime_checkpoint = float(renpy.get_game_runtime())
@@ -257,6 +579,7 @@ init python:
                return
           for key, value in overrides.items():
                setattr(persistent, key, _profile_deepcopy(value))
+          sync_diuni_color_flag()
 
      def profile_apply_preference(key, value, scope="all", save_persistent=True):
           _ensure_profile_meta()
@@ -304,8 +627,8 @@ init python:
           newest_mtime = -1.0
 
           try:
-               for save in renpy.list_saved_games(fast=True):
-                    slotname = getattr(save, "slotname", None)
+               for save in renpy.list_slots(prefix):
+                    slotname = save
                     if not isinstance(slotname, str):
                          continue
                     if not slotname.startswith(prefix):
@@ -314,7 +637,7 @@ init python:
                          continue
 
                     try:
-                         mtime = float(getattr(save, "mtime", 0.0) or 0.0)
+                         mtime = float(renpy.slot_mtime(slotname) or 0.0)
                     except Exception:
                          mtime = 0.0
 
@@ -362,6 +685,52 @@ init python:
 
           return False
 
+     def _variation_valid(value):
+          return isinstance(value, int) and not isinstance(value, bool) and VARIATION_MIN <= value <= VARIATION_MAX
+
+     def profile_ensure_variation():
+          # Rolls a variation for the active profile if it has none yet (first open, or after a delete/start over).
+          if not _variation_valid(getattr(persistent, "variation", None)):
+               persistent.variation = random.randint(VARIATION_MIN, VARIATION_MAX)
+          slot = int(getattr(persistent, "active_profile_slot", 1))
+          state = persistent.profile_slot_data.get(slot)
+          if isinstance(state, dict):
+               state["variation"] = persistent.variation
+          return persistent.variation
+
+     def profile_variation():
+          return profile_ensure_variation()
+
+     def profile_set_variation(value):
+          # Returns True when the value is a valid variation and was applied to the active profile.
+          try:
+               value = int(value)
+          except (TypeError, ValueError):
+               return False
+          if not _variation_valid(value):
+               return False
+          persistent.variation = value
+          profile_ensure_variation()
+          return True
+
+     def variation_is(number):
+          return profile_variation() == int(number)
+
+     def variation_in(low, high):
+          # Inclusive range check, e.g. variation_in(1, 33).
+          return int(low) <= profile_variation() <= int(high)
+
+     def variation_matches(*specs):
+          # Each spec is either a number (66) or an inclusive (low, high) range ((1, 33)). True if any spec fits.
+          current = profile_variation()
+          for spec in specs:
+               if isinstance(spec, (tuple, list)):
+                    if int(spec[0]) <= current <= int(spec[1]):
+                         return True
+               elif current == int(spec):
+                    return True
+          return False
+
      def profile_activate(slot, save_persistent=True):
           slot = int(slot)
           if slot < 1 or slot > PROFILE_SLOT_COUNT:
@@ -371,9 +740,11 @@ init python:
           previous = int(getattr(persistent, "active_profile_slot", 1))
           if previous == slot:
                persistent.active_profile_slot = slot
+               profile_ensure_variation()
                set_profile_save_context(slot)
                store._profile_context_active = True
                profile_reset_playtime_checkpoint()
+               sync_character_files()
                if save_persistent:
                     renpy.save_persistent()
                return
@@ -383,10 +754,12 @@ init python:
           _profile_apply_state(persistent.profile_slot_data.get(slot, {}))
           persistent.active_profile_slot = slot
           _profile_apply_preference_overrides(slot)
+          profile_ensure_variation()
           persistent.profile_slot_data[slot] = _profile_capture_state()
           set_profile_save_context(slot)
           store._profile_context_active = True
           profile_reset_playtime_checkpoint()
+          sync_character_files()
 
           if save_persistent:
                renpy.save_persistent()
@@ -420,10 +793,28 @@ init python:
                return "Empty"
           has_name = bool(state.get("name"))
           has_progress = bool(state.get("lildeaths", 0) > 0 or state.get("retry_counter", 0) > 0)
+          if not (has_name or has_progress):
+               # A profile that has been played (or pasted) has save files even before any death is recorded.
+               try:
+                    has_progress = len(list(renpy.list_slots("p%d-" % int(slot)))) > 0
+               except Exception:
+                    pass
           return "Used" if (has_name or has_progress) else "Empty"
 
      def profile_slot_is_used(slot):
           return profile_slot_label(slot) == "Used"
+
+     def profile_slot_can_copy(slot):
+          # Besides recorded progress, the active profile or any slot with saves is worth copying.
+          slot = int(slot)
+          if profile_slot_is_used(slot):
+               return True
+          if int(getattr(persistent, "active_profile_slot", 1)) == slot and bool(getattr(store, "_profile_context_active", False)):
+               return True
+          try:
+               return len(list(renpy.list_slots("p%d-" % slot))) > 0
+          except Exception:
+               return False
 
      def profile_slot_state_value(slot, key, default=0):
           _ensure_profile_meta()
@@ -441,14 +832,16 @@ init python:
           template["name"] = None
           template["lildeaths"] = 0
           template["retry_counter"] = 0
+          # Cleared so the profile rolls a fresh variation the next time it is opened.
+          template["variation"] = None
           return template
 
      def _profile_delete_slot_saves(slot):
           slot = int(slot)
           prefix = "p%d-" % slot
           try:
-               for save in renpy.list_saved_games(fast=True):
-                    slotname = getattr(save, "slotname", None)
+               for save in renpy.list_slots(prefix):
+                    slotname = save
                     if isinstance(slotname, str) and slotname.startswith(prefix):
                          try:
                               renpy.unlink_save(slotname)
@@ -464,13 +857,62 @@ init python:
           except Exception:
                pass
 
+     def profile_clear_saves_after_persistent_wipe():
+          # Ren'Py's launcher clears persistent data but leaves the game's save files in place.
+          # An empty profile registry identifies that reset before startup recreates its defaults.
+          slot_data = getattr(persistent, "profile_slot_data", None)
+          if isinstance(slot_data, dict) and slot_data:
+               return False
+
+          uncleared_saves = []
+          for slot in range(1, PROFILE_SLOT_COUNT + 1):
+               _profile_delete_slot_saves(slot)
+               prefix = "p%d-" % slot
+               uncleared_saves.extend(
+                    save for save in renpy.list_slots(prefix)
+                    if isinstance(save, str) and save.startswith(prefix)
+               )
+
+          if uncleared_saves:
+               renpy.log("profile_clear_saves_after_persistent_wipe: could not remove %r" % uncleared_saves)
+               renpy.notify("Some profile saves could not be cleared after resetting persistent data.")
+               return False
+          return True
+
+     def _profile_copy_slot_saves(source_slot, target_slot):
+          # Replace the target's save files with copies of the source's, including the quitsave.
+          source_prefix = "p%d-" % int(source_slot)
+          target_prefix = "p%d-" % int(target_slot)
+          _profile_delete_slot_saves(target_slot)
+          # Only refresh the quitsave while actually in-game; from the main menu it would capture the profile menu itself and loop forever on load.
+          try:
+               if (int(getattr(persistent, "active_profile_slot", 1)) == int(source_slot)
+                         and not getattr(store, "main_menu", False)
+                         and bool(getattr(store, "_profile_context_active", False))):
+                    profile_save_quitsave()
+          except Exception:
+               pass
+          try:
+               names = list(renpy.list_slots("p%d-" % int(source_slot)))
+          except Exception:
+               names = []
+          for name in names:
+               if isinstance(name, str) and name.startswith(source_prefix):
+                    try:
+                         renpy.copy_save(name, target_prefix + name[len(source_prefix):])
+                    except Exception:
+                         pass
+
      def profile_delete_slot(slot, save_persistent=True):
           _ensure_profile_meta()
           slot = int(slot)
           if slot < 1 or slot > PROFILE_SLOT_COUNT:
                return False
 
+          old_state = persistent.profile_slot_data.get(slot, {})
+          file_state = persistent.character_file_state if int(getattr(persistent, "active_profile_slot", 1)) == slot else old_state.get("character_file_state")
           persistent.profile_slot_data[slot] = _profile_slot_empty_state()
+          persistent.profile_slot_data[slot]["character_file_state"] = character_file_reset_state(slot, file_state)
           persistent.profile_preference_overrides[slot] = {}
           persistent.profile_playtime_seconds[slot] = 0.0
           _profile_delete_slot_saves(slot)
@@ -479,6 +921,7 @@ init python:
                _profile_apply_state(persistent.profile_slot_data[slot])
                _profile_apply_preference_overrides(slot)
                set_profile_save_context(slot)
+               profile_ensure_variation()
 
           if save_persistent:
                renpy.save_persistent()
@@ -502,7 +945,10 @@ init python:
           if not isinstance(source_state, dict):
                return False
 
+          target_state = persistent.profile_slot_data.get(target_slot, {})
+          file_state = persistent.character_file_state if int(getattr(persistent, "active_profile_slot", 1)) == target_slot else target_state.get("character_file_state")
           persistent.profile_slot_data[target_slot] = _profile_deepcopy(source_state)
+          persistent.profile_slot_data[target_slot]["character_file_state"] = character_file_reset_state(target_slot, file_state)
 
           source_overrides = persistent.profile_preference_overrides.get(source_slot, {})
           if not isinstance(source_overrides, dict):
@@ -515,6 +961,8 @@ init python:
                source_time = 0.0
           persistent.profile_playtime_seconds[target_slot] = source_time
 
+          _profile_copy_slot_saves(source_slot, target_slot)
+
           if int(getattr(persistent, "active_profile_slot", 1)) == target_slot:
                _profile_apply_state(persistent.profile_slot_data[target_slot])
                _profile_apply_preference_overrides(target_slot)
@@ -523,6 +971,15 @@ init python:
           if save_persistent:
                renpy.save_persistent()
           return True
+
+     # Screen actions: Function() ends the interaction when it returns a non-None value, which closed the menu.
+     def profile_delete_slot_ui(slot):
+          profile_delete_slot(slot, True)
+
+     def profile_copy_slot_ui(source_slot, target_slot, overwrite=False):
+          # The active slot's stored data is only refreshed on sync, so refresh it before copying from it.
+          profile_sync_active()
+          profile_copy_slot(source_slot, target_slot, overwrite, True)
 
      def profile_choice_bullet_deaths(choice_caption, fallback_deaths=None):
           """Return death count for profile menu choices so each slot gets its own bullet."""
@@ -548,7 +1005,7 @@ init python:
      def profile_flag_active_in_all(flag_name):
           _ensure_profile_meta()
           profile_sync_active(save_persistent=False)
-          for slot in range(1, PROFILE_SLOT_COUNT + 1):
+          for slot in range(1, profile_available_slot_count() + 1):
                state = persistent.profile_slot_data.get(slot, {})
                if not bool(state.get(flag_name, False)):
                     return False
@@ -560,6 +1017,9 @@ init python:
 
      def profile_save_quitsave():
           if not bool(getattr(store, "_profile_context_active", False)):
+               return
+          # From the main menu a save would capture the profile menu itself and loop back to it on load.
+          if getattr(store, "main_menu", False):
                return
           profile_prepare_save()
           try:
@@ -573,14 +1033,15 @@ init python:
           if slot == current:
                return
           # Keep the current position in the profile being left, then resume the chosen one.
-          store._profile_context_active = True
-          profile_prepare_save()
-          try:
-               renpy.save(profile_quitsave_slot(current))
-               renpy.log("profile_switch: saved %s" % profile_quitsave_slot(current))
-          except Exception as e:
-               renpy.log("profile_switch: save failed: %r" % (e,))
-               renpy.notify("Could not save the current profile position.")
+          if not getattr(store, "main_menu", False):
+               store._profile_context_active = True
+               profile_prepare_save()
+               try:
+                    renpy.save(profile_quitsave_slot(current))
+                    renpy.log("profile_switch: saved %s" % profile_quitsave_slot(current))
+               except Exception as e:
+                    renpy.log("profile_switch: save failed: %r" % (e,))
+                    renpy.notify("Could not save the current profile position.")
           profile_activate(slot)
           profile_try_continue(slot)
 
@@ -784,6 +1245,8 @@ init python:
 
 define l = Character("[persistent.date]", callback=speaker("l"), show_nametag="#D648D7")
 define n = Character("Narrator", show_nametag="#791f67")
+default internName = "Intern"
+define intern = Character("[internName]", show_nametag="#791f67")
 define r = Character("[roseName]", show_nametag="#B5436F")
 default roseName = "Old lady"
 define gd = Character("[gooseDev]", show_nametag="#237028c7")
@@ -799,7 +1262,8 @@ define j = Character("[persistent.date_ghost]", show_nametag="#d70808")
 define li = Character("[persistent.date_mom]", show_nametag="#C8A2C8")
 define q = Character("[mysteriousCallerName]", show_nametag="#40c496")
 default mysteriousCallerName = "[persistent.date_ghost]"
-define p = Character("[persistent.name]", show_nametag="#09780c") #TODO: This should be the hovercolor's value
+define p = Character("[persistent.name]", show_nametag="player")
+define pr = Character("persistent.realName or persistent.name_real or persistent.name", dynamic=True, show_nametag="real_player")
 define dev = Character("Developer", show_nametag="#71635f")
 define mt = Character("Arborist", show_nametag="#014209")
 define ship = Character("Ship", show_nametag="#c7ffea")
@@ -815,7 +1279,7 @@ define am = Character("A.M.")
 label am_followup_say(who, segment):
      $ source = choose_am_voice_line(segment)
      $ what = censor_to_secret(source, segment)
-     $ _original_say(who, what)
+     $ paced_dialogue_say(who, what)
      return
 
 label am_test_loop:
@@ -884,7 +1348,7 @@ default ghost_child = "son"
 
 image forestHill = "kokiriForestHill.png"
 
-image red = Solid("#780808") 
+image red = Solid("#780808")
 
 image burgerRestaurant_bg = "burgerBackground.png"
 image burgerRestaurant_fg = "burgerForeground.png"
@@ -911,7 +1375,7 @@ image lilith talk_closed = "lilithHappyTalkingClosed.png"
 image lilith talk_open = "lilithHappyTalkingOpen.png"
 
 image lilith talking_happy = WhileSpeaking("l", "lilith talk_open", "lilith talk_closed", "lilith talk_closed")
-     
+
 
 # The game starts here.
 #I should have made all flags that need remembering end with "_knowledge" do this from now on for each such flag and also make the flags underneath this work like that and the if cases that check for these flags also need to be properly changed.
@@ -920,11 +1384,11 @@ image lilith talking_happy = WhileSpeaking("l", "lilith talk_open", "lilith talk
 
 label start:
      $ _quit_slot = "quitsave"
-     
-     
 
-     if persistent.firstboot == None: 
-          
+
+
+     if persistent.firstboot == None:
+
           #This line ensures all flags that don't need constant resetting get reset only the first time the player boots the game.
           default persistent.firstboot = True
           default persistent._console_short=False
@@ -972,7 +1436,7 @@ label start:
           default persistent.beach_slipDeath = False
           #Polaroid zone death:
           default persistent.ufoCrash_knowledge = False
-          
+
 
           #Knowledge:
           #Untold story knowledge:
@@ -1006,7 +1470,7 @@ label start:
           default persistent.james_story_knowledge = False
           default persistent.jamesconversation_becomethegame_knowledge = False
           default persistent.restaurantNoExtraDialogue = False
-          default persistent.tracker = 0 #Tracker 
+          default persistent.tracker = 0 #Tracker
           default persistent.tracker_scenes_seen = []
           default persistent.easter_1 = False
           default persistent.easter_2 = False
@@ -1014,8 +1478,12 @@ label start:
           default persistent.plane_knowledge = False
           default persistent.teaseDeath_fakeOut_knowledge = False
           default persistent.dice_counter = 0
+          default persistent.dateRiddle_counter = 0
           default persistent.chineseRiddlesSeenXTimesCounter = 0
           default persistent.polaroidTracker = False
+          # Becomes True once the side path on the eighth polaroid has been found; it stays open on later loops.
+          default persistent.polaroidSidePath_open = False
+          default polaroid_looked = []
           default persistent.runAwayLilith_counter = 0
           default persistent.trinity_lakeMet = False
           default persistent.trinity_sunMet = False
@@ -1029,7 +1497,7 @@ label start:
           default persistent.kokiri_abbyMasking_knowledge = False
           default persistent.burger_nothingIsPerfect = False
           default persistent.ravenPrinceAwakened = False
-          
+
           #Phone-numbers
           default persistent.david_call_knowledge = False
           default persistent.abigail_call_knowledge = False
@@ -1046,13 +1514,15 @@ label start:
           #Burger related flags and counters
           default persistent.burger_poem_knowledge = False
           default persistent.rosename_knowledge = False
-          default persistent.burgerwent = 0
+          default persistent.burgerwent = 0 #TODO: Probably just turn this into the same kind of counter like the other locations
           default persistent.burgerstart = False
           #Cafe related flags and counters
+          default persistent.cafe_counter = 0
           default persistent.cafe_taste_knowledge = False
           default persistent.dice_knowledge = False
           default persistent.song_knowledge = False
           #Chinese flags
+          default persistent.chinese_counter = 0
           default persistent.chinese_phone_noretry = False #The noretry flags are meant to check if you replay the game after being asked not to do it.
           default persistent.pass_knowledge = False
           default persistent.need_pass_knowledge = False
@@ -1147,12 +1617,12 @@ label start:
 
           #Narrator flags:
           default persistent.threatenNarratorForEnding_noUse = False
-          
 
-          
+
+
           #Beach:
           default persistent.beachroute_visited_knowledge = False
-     
+
           #Endings:
           default persistent.ending_quitter = False
           default persistent.ending_anEnding = False
@@ -1182,6 +1652,8 @@ label start:
           default persistent.links_phone = 0
           default persistent.times_phone_declined = 0
           #Additional stuff:
+          default persistent.endings_seen_count = 0
+          default persistent.endings_total_count = 0
           default persistent.minor_love_offence_counter = 0
           default persistent.major_love_offence_counter = 0
           default persistent.minor_love_comfort_counter = 0
@@ -1224,6 +1696,7 @@ label start:
           default kokiri_groundhog_lie = False
           default kokiri_psychic_lie = False
           default neverEndingVariety = ""
+          default endRiddleTalk = False
 
           default car_caught = False
           default car_free = False
@@ -1260,7 +1733,8 @@ label start:
                     "lilithKungPao": False,
                     "lilithRefusedKungPao": False,
                     "lilithSharedSisterInsecurity": False,
-                    "lilithCalledPlayerPersistent": False
+                    "lilithCalledPlayerPersistent": False,
+                    "playerAskedLilithToTakeThingsSlowly": False
                },
                "attitude": {
                     "minor_love_offence": 0,
@@ -1389,9 +1863,8 @@ label start:
           default burger_nightmare = False
           default kokiri_jamesTalkBlock = False
           #Chinese
-          # Keep the old field so existing saves can migrate its counter value to this boolean.
-          default chinese_lilithBreakupTrigger = 0
-          default chinese_lilith_breakup_pending = chinese_lilithBreakupTrigger > 0
+          
+          default chinese_phoneTimeBeforeCaught = 0
 
           #Other flags
           default abby_askedAboutGameTheme = False
@@ -1413,7 +1886,7 @@ label start:
           default major_love_comfort = 0
           default major_love_offence = 0
           default dumboStoryTold  = False
-          
+
           default playerToldAbbyJoke = False
           default onlyDates = False
           default death_narration = ""
@@ -1422,7 +1895,7 @@ label start:
           default conversationtracker_crosser = False
           default conversationtracker_becomeGame = False
           default conversationtracker_nightmares = False
-          
+
           default keySeenNow = False
           default keyGot = False
           default ending_check = ""
@@ -1433,6 +1906,8 @@ label start:
           default policeCalled = False
           default rockMode_rockBand = False
           default rockModeBackToStart = False
+          default friendzone_ending = None #None = not reached, "friends" or "split"
+          default rockMode_endingVariant = None #None = default, "split" = stayed silent, "sown" = said something
           default reunion_davidPresent = False
           default reunion_lilaPresent = False
 
@@ -1458,10 +1933,10 @@ label start:
                "Don't trust them.",
           ]
 
-          
-     
 
-     
+
+
+
      $ initialize_profile_system()
      $ set_profile_save_context()
 
@@ -1472,6 +1947,8 @@ label start:
      scene onlayer foreground
      scene onlayer transient
      with None
+
+     call screen notebook_start_rip(notebook_profile_choice_height())
 
      menu:
 
@@ -1486,6 +1963,18 @@ label start:
           "Profile 3 ([profile_slot_label(3)])":
                $ profile_activate(3)
                $ profile_try_continue(3)
+
+          "Profile 4 ([profile_slot_label(4)])" if persistent.extra_profiles_unlocked:
+               $ profile_activate(4)
+               $ profile_try_continue(4)
+
+          "Profile 5 ([profile_slot_label(5)])" if persistent.extra_profiles_unlocked:
+               $ profile_activate(5)
+               $ profile_try_continue(5)
+
+          "Profile 6 ([profile_slot_label(6)])" if persistent.extra_profiles_unlocked:
+               $ profile_activate(6)
+               $ profile_try_continue(6)
 
      # No save was loaded (new profile), so start from a clean screen.
      scene black
@@ -1524,19 +2013,43 @@ label after_setup:
           if not hasattr(persistent, "name"):
                     $ persistent.name = None
           if persistent.retry_counter == 0 and persistent.name == None or from_menu:
-               
+
                python:
                     if (persistent.date_sis is None or persistent.date_dad is None or persistent.date_ghost is None  or persistent.date_mom is None or persistent.mysteriousCallerName is None):
                          reset_to_default_names()
+                        
                     persistent.name = renpy.input("What is your name?")
-          
+
                     persistent.name = persistent.name.strip() or "Max"
                     persistent.name = persistent.name.capitalize()
                     persistent.cabinVoice = persistent.name[0] + "."
                     cbv = persistent.cabinVoice
 
-               #TODO: If you use the exact hovercolor as diuni's name, activate her oc's names eastereggs
-                    
+               $ sync_diuni_color_flag()
+
+               if persistent.diuni_color_flag and persistent.name == "Coda":
+                    gd "Coda? Where have you found yourself now?... How's Harper?"
+
+               if persistent.diuni_color_flag and persistent.name == "Harper":
+                    gd "Harper? Where have you found yourself now?... How's Coda?"
+
+               if persistent.diuni_color_flag and persistent.name == "Finn":
+                    python:
+                         import datetime
+                         _is_march_14 = (datetime.date.today().month, datetime.date.today().day) == (3, 14)
+                    if _is_march_14:
+                         gd "Happy birthday to you!"
+                    else:
+                         gd "Yes, I think you are right. This calls for a lot of love."
+                         gd "Perhaps you will be able to break the cycle as you've done before..."
+
+               if persistent.diuni_color_flag and persistent.name == "Lumi":
+                    gd "Good call, perhaps some of what's to come will be less dark with this gentle light."
+
+               if persistent.diuni_color_flag and persistent.name == "Lydia":
+                    gd "Of course, I could always use someone who can actually code."
+
+
                if persistent.name == "Citwm":
                     gd "I like you already, just don't tell {outlined=#f2af84:#f16f3f:3}her{/outlined}."
 
@@ -1577,7 +2090,7 @@ label after_setup:
 
                          "Which Felicia would that be?":
                               n "I see... So you aren't her. In that case just forget I mentioned anything."
-               
+
                if persistent.name == "Dev":
                     $ persistent.name = None
                     $ persistent.cheddar = True
@@ -1606,23 +2119,24 @@ label after_setup:
                     if persistent.rockMode:
                          n "Test"
                          jump game_start
-                         
+
 label game_start:
+     $ equipment_stash_under_bed()
      $ show_cinematic_bars(sides=["top", "bottom"], size=550, animate=False)
      pause 2
      $ hide_cinematic_bars(animate=True, duration=8, curve="ease")
-     
+
      am "she winks"
      $ renpy.save_persistent() #This should save the persistent data.
      $ resetRegularFlags()
      $ updatePronouns()
-  
+
      if persistent.polaroidTracker == True:
           $ persistent.tracker += 1
      if persistent.tracker > 3:
           $ persistent.polaroidTracker = False
- 
- 
+
+
      if persistent.lildeaths == 0:
           n "It is a beautiful day unlike any other."
           if not persistent.rockMode:
@@ -1674,12 +2188,12 @@ label game_start:
                                         "*Cry as all hope is lost.*":
                                              n "You try to cry, but as you are now you can't form tears, even the sound of sobbing is too far out of reach."
                                              n "So all you do is just lay there vaguely sad. If someone would see you they'd have no way to tell how you felt. If they even would see you, the thought of you being able to feel at all wouldn't cross their mind for one moment."
-                                             n "Suddenly your thought is interupted by another, but somehow, not one of your own."
+                                             n "Suddenly your thought is interrupted by another, but somehow, not one of your own."
                                              l "[persistent.name]..."
                                              l "[persistent.name]..."
                                              l "Can you hear me?"
                                              l "It's hard to set up a psychic link when you are thinking about other things."
-                                             
+
                                              menu:
                                                   "...What? Psychic link? What are you talking about?":
                                                        l "Huh? Did you hit your head against a roc- Are you feeling alright [persistent.name]?"
@@ -1695,7 +2209,7 @@ label game_start:
                                                                  n "So, maybe it's best if we don't question it too much, let's just pretend like you didn't ask that question in the first place."
                                                                  $ persistent.psychicConnection_knowledge = True
                                                                  jump rockLinkChoice
-                                                                 
+
                                                             "You're completely right, I guess I just forgot, silly me.":
                                                                  n "Another soft chuckle in your mind."
                                                                  n "It feels weird, cozy in a way, and yet slightly... invasive?"
@@ -1708,28 +2222,25 @@ label game_start:
                          n "Actually it's just the same day."
                          n "Maybe you can make it just a tiny bit different."
                     n "Your phone once again blares \"Baby it's cold outside\" even though it is anything but cold outside."
-                    n "It's [date_obj], again."                  
+                    n "It's [date_obj], again."
           else:
                n "You awaken in cold sweat as your phone begins to blare \"Baby it's cold outside\" even though it's nowhere near winter."
                n "You had a terrible nightmare but you try to shake it off as best as you can."
                $ nightmare = False
      label phoneChoice:
           menu:
-     
+
                "*Pick up the phone*":
                     jump Game_start2
-               
+
                "*Do not pick up the phone*" if persistent.rejectPhone_Block == False:
                     if kokiri_promiseCancelDate == True:
                          $ persistent.kokiriBrokenPromiseCancelDateTurnCounter += 1
                          $ kokiri_promiseCancelDate = False
                     jump doNotPickUpThePhone
 
-               "Look at the key once more." if not keySeenNow and persistent.keyUnderBed_knowledge and persistent.key == None:
-                    jump bedCheck
-
-               "Check up on [persistent.key]." if not keySeenNow and persistent.keyUnderBed_knowledge and persistent.key != None:
-                    jump bedCheck
+               "Look under the bed again." if not keySeenNow and (persistent.keyUnderBed_knowledge or equipment_count("Green crystal", under_bed=True) > 0):
+                    jump bedLook
 
                "*Check underneath the bed for monsters*" if persistent.bedcheck_knowledge and not persistent.keyUnderBed_knowledge:
                     n "Do you really have to waste time with this nonsense?"
@@ -1740,7 +2251,7 @@ label game_start:
 
                "Hey you, narrator. Give me the good ending where [persistent.date] survives. Or else I'm erasing all my progress." if persistent.threatenNarratorForEnding == True and persistent.lilithAliveAndRetriedCounter == 0 and not persistent.threatenNarratorForEnding_noUse:
                     jump threatenNarratorForEnding
-          
+
 
                "Hey you, narrator. Give me the good ending where [persistent.date] survives and we still end up together. Or else I'm erasing all my progress." if persistent.threatenNarratorForEnding == True and persistent.lilithAliveAndRetriedCounter > 0  and not persistent.threatenNarratorForEnding_noUse:
                     label threatenNarratorForEnding:
@@ -1756,20 +2267,20 @@ label game_start:
                                    n "But this- this is something else player."
                                    n "If I really have to I can tell this story over and over and over again."
                                    n "It is a loop after all, isn't it? So maybe it's only fitting."
-                                   if persistent.lilithAliveAndRetriedCounter > 0: 
+                                   if persistent.lilithAliveAndRetriedCounter > 0:
                                         n "And when you go through this game all over again only to find no new leads, what are you going to do?"
                                         n "Threaten me again?"
                                         n "Have to do it all over once again?"
                                         n "You'll tire out soon enough, I'm sure of it."
-                                   else: 
+                                   else:
                                         n "Although, isn't it less effort to just look around a little bit better?"
                                         n "Why would you subject yourself to doing all of this over to maybe make some progress while I know for a fact you still haven't even tried all your options?"
-                                   
+
                                    n "Besides, do you really think you can make me give you something He doesn't want you to have just yet?"
                                    n "He has control over all my dialogue, even this line. So that is just not a possibility."
                                    n "Now, are you done playing pretend and can you actually go interact with the story like you are supposed to?"
                                    n "I won't give you a choice to make here, since it doesn't matter either way."
-                                   
+
                               "Of course I do, without me your story wouldn't be heard. Without me the game wouldn't be played":
                                    n "..."
                                    n "I suppose you have a point."
@@ -1816,12 +2327,11 @@ label game_start:
                                                                  dev "Now, I'm reverting this conversation so that it never happened."
                                                                  dev "Goodbye [persistent.name]."
                                                                  jump phoneChoice
-                                             
+
                                         "I doubt that other people are even playing this game if I am being honest.":
                                              n "What?..."
                                              n "Well they should!"
-                                             n "This game has a lot of important lessons like-"
-                                             n "...I should watch my mouth, almost spoiled a few things."
+                                             call interrupted_dialogue(n, _( "This game has a lot of important lessons like-"), n, _( "...I should watch my mouth, almost spoiled a few things." ))
                                              n "But this game is really something in my opinion. I might be biased since I know the person that made it."
                                              n "And especially since that person also makes all my dialogue..."
                                              n "But I would really love to get some more eyes on this game."
@@ -1834,7 +2344,7 @@ label game_start:
                                                        n "I heard that an intrinsic motivation is a lot more rewarding than an extrinisc one."
                                                        n "Anyway, this is going nowhere, so let's just pretend like this never happened."
                                                        jump phoneChoice
-                                                  
+
                                                   "Sure, I might just know a few people who would like this game.":
                                                        n "Great!"
                                                        n "I- I mean the game could really use a few extra people playing it."
@@ -1842,65 +2352,78 @@ label game_start:
                                                        n "{size=*0.5}And I hope they won't threaten me.{/size}"
                                                        n "But anyway, we are getting off-track. Let's just go back to the moment the phone was ringing."
                                                        jump phoneChoice
-       
-          label bedCheck:
 
-               if not persistent.keyUnderBed_knowledge:
-                    n "With [persistent.date]'s story about the \"monster\" underneath the bed still in your mind you decide to check underneath your own bed. "
-                    n "There is no monster under your bed, there is however a metal key lying there. The key has the number 22 engraved in it's metal."
-                    n "You are not sure what this key could even be used for... well, to open something of course but you have no idea what it could open so you let it lie right where you've found it like the procrastinator you are."
-                    n "The phone keeps ringing, you should probably decide whether to pick up or not because soon you won't have that choice anymore."
-                    $ persistent.keyUnderBed_knowledge = True
-                    jump phoneChoice
-               
-               
-               elif persistent.keyUnderBed_knowledge:
-                    if persistent.key == None:
-                         n "You look once again at the mystery key, you almost feel guilty for not letting it out of it's dark prison of isolation."
-                         n "Shouldn't you pick it up already?"
-                         n "No, best to just name the key instead, make sure it's a good name!"
-                         $ persistent.key = player_input("What name do you want to give the key?")
-                         $ persistent.key = persistent.key.strip() or "Max"
-                         $ persistent.key = persistent.key.capitalize()
-                         
-                         if persistent.key == "Communication":
-                              n "That makes sense. Like they say communication is key."
-                              n "Apparently it is also this specific key."
-                         if persistent.name == persistent.key:
-                              n "You named it after yourself? How vain!"
-                              n "I guess I'll allow it, after all, you found it fair and square."
-                              n "Although now every scene with this key will be very very confusing if I mention it by name."
-                              n "The phone keeps ringing, you should probably decide whether to pick up or not because soon you won't have that choice anymore."
-                              jump phoneChoice
-                              
-                         
+          label bedCheck:
+               $ keySeenNow = True
+
+               # First time: the monster check that reveals the key.
+               n "With [persistent.date]'s story about the \"monster\" underneath the bed still in your mind you decide to check underneath your own bed. "
+               n "There is no monster under your bed, there is however a metal key lying there. The key has \"A-22\" engraved in it's metal."
+               n "You are not sure what this key could even be used for... well, to open something of course but you have no idea what it could open so you let it lie right where you've found it like the procrastinator you are."
+               n "The phone keeps ringing, you should probably decide whether to pick up or not because soon you won't have that choice anymore."
+               $ persistent.keyUnderBed_knowledge = True
+               jump phoneChoice
+
+          label bedLook:
+               $ keySeenNow = True
+               menu:
+                    "Look at the key once more." if persistent.keyUnderBed_knowledge and equipment_count(key_item("A-22"), under_bed=True) > 0 and not persistent.key:
+                         jump bedLook_key
+                    "Check up on [persistent.key]." if persistent.keyUnderBed_knowledge and equipment_count(key_item("A-22"), under_bed=True) > 0 and persistent.key:
+                         jump bedLook_key
+                    "Look at the ?????." if persistent.keyUnderBed_knowledge and equipment_count("?????", under_bed=True) > 0:
+                         $ _whisper = under_bed_whisper()
+                         if persistent.censorDeal:
+                              am "[_whisper]"
                          else:
-                              n "[persistent.key]? What a lovely name for a lovely key!"
-                              
-                         
+                              n "[_whisper]"
+                         jump bedLook
+                    "Look at the green crystal." if equipment_count("Green crystal", under_bed=True) > 0:
+                         n "Looking through it shows a gigantic black door with a white wall as it's backdrop." #TODO: If the player has been in the polraroidzone say it seems to be there, if the player has spoken to moon already say the door reminds them of that door.
+                         menu:
+                              "Take the green crystal.":
+                                   $ equipment_take_from_bed("Green crystal")
+                                   n "You take the green crystal with you."
+                              "Leave it under the bed.":
+                                   n "You leave the green crystal under the bed."
+                         jump bedLook
+                    "Stop looking.":
+                         n "The phone keeps ringing, you should probably decide whether to pick up or not because soon you won't have that choice anymore."
+                         jump phoneChoice
+
+          label bedLook_key:
+               if not persistent.key:
+                    n "You look once again at the mystery key, you almost feel guilty for not letting it out of it's dark prison of isolation."
+                    n "Shouldn't you pick it up already?"
+                    n "No, best to just name the key instead, make sure it's a good name!"
+                    $ persistent.key = player_input("What name do you want to give the key?")
+                    $ persistent.key = persistent.key.strip() or "Max"
+                    $ persistent.key = persistent.key.capitalize()
+
+                    if persistent.key == "Communication":
+                         n "That makes sense. Like they say communication is key."
+                         n "Apparently it is also this specific key."
+                    if persistent.name == persistent.key:
+                         n "You named it after yourself? How vain!"
+                         n "I guess I'll allow it, after all, you found it fair and square."
+                         n "Although now every scene with this key will be very very confusing if I mention it by name."
                     else:
-                         
-                         n "You wave hello to [persistent.key], you like to imagine they waved back but you have no way of knowing."
-                         n "Let's hope they did not physically wave back because they are a key and not because [persistent.key] is ignoring you."
-                         
-                         
-                         
-                    
-                              
-                         if persistent.keyUse_knowledge:
-                              n "Do you want to pick up the [persistent.key]?"
-                              menu:
-                                   "Yes.":
-                                        n "You pick up the key."
-                                        $ keyGot = True
-                                   "No.":
-                                        n "You leave the key where you found it."
-                                        
-                              
-                         
-          n "The phone keeps ringing, you should probably decide whether to pick up or not because soon you won't have that choice anymore."
-          jump phoneChoice
-                              
+                         n "[persistent.key]? What a lovely name for a lovely key!"
+               else:
+                    n "You wave hello to [persistent.key], you like to imagine they waved back but you have no way of knowing."
+                    n "Let's hope they did not physically wave back because they are a key and not because [persistent.key] is ignoring you."
+
+                    if persistent.keyUse_knowledge:
+                         n "Do you want to pick up the [persistent.key]?"
+                         menu:
+                              "Yes.":
+                                   n "You pick up the key."
+                                   $ equipment_take_from_bed(key_item("A-22"))
+                                   $ keyGot = True
+                              "No.":
+                                   n "You leave the key where you found it."
+               jump bedLook
+
 label Game_start2:
 
           python:
@@ -1940,21 +2463,23 @@ label Game_start2:
 
                     "To many more.":
                          sg "Excellent, I cannot wait to witness what worlds will be next."
-                         #TODO: Filler, Add a scnee where the player can create a new story, or potentially retell this one. 
+                         #TODO: Filler, Add a scnee where the player can create a new story, or potentially retell this one. Make it so that upon choosing to make a new story one of the options is the story you and lilith made in rockmode and or the one in the cinema.
                          #If creating the old version all those references to ravens are essentially subtle hints to the players true identity. Further on, the first time you wake up reference the butterfly dreaming he was a man poem.
                          #Ending
                          $ lilithAliveEnding = True
                          $ ending_check = "leave the world"
-                         jump gameOver
+                         #Thus, the raven flew away just as they had once arrived
+                         jump triumvirate_ending
+
                     "I think I'd like to stay in this one some more.":
                          m "We understand, it's easy to see why this might be one of your favourites..."
                          sg "Although I wish we could see other sights there is no denying I do love to see the fire that fuels you."
-                         ll "Very well, it is decided. We will wait for you Raven. Once you are ready you can call upon us once more."
+                         ll "Very well then, it is decided. We will wait for you Raven. Once you are ready you can call upon us once more."
                          #TODO: Actually add an option to call back on them.
                          #Also, have this act as an easy way to seperately talk to them aswell
-          
+
           if persistent.rejectPhone_Block and persistent.lildeaths == 0:
-               n "Finally, now we finally can get started. No more stagefreight."
+               n "Perfect, now we finally can get started. No more stagefright."
                n "Just you, the stage and your playwright."
                n "As all things are supposed to be."
 
@@ -1968,10 +2493,9 @@ label Game_start2:
                     l "So, where do you want to go to?"
                     l "{size=*0.5}I'll ask you again to refresh your memory.{/size}"
 
-               else: 
-                    if persistent.name == "Fartyfarty": 
-                         l "Hey-"
-                         l "[persistent.date] burst out into laughter."
+               else:
+                    if persistent.name == "Fartyfarty":
+                         call interrupted_dialogue(l, _( "Hey-"), n, _( "[persistent.date] burst out into laughter." ))
                          l "Fartyfarty. Hahahahaha."
                          n "Don't worry, soon it will be out of [date_pos] system."
                          n "Very soon."
@@ -1998,29 +2522,29 @@ label Game_start2:
                          l "I guess since you were so kind to let me come up with three suggestions I'll let you pick."
                          n "There's a certain kind of playfulness in [date_pos] voice, you can tell that [date_sub] [conj('date', 'is', 'are')] excited for your date."
                          l "So the three options you can pick are that one burger place I told you about, the Chinese restaurant or that one cute cafe I haven't checked out yet but heard some good things about."
-          
-          
+
+
                if persistent.locations_subfolder == False:
-          
+
                     if persistent.kokiri_knowledge == True: #KOKIRI LINK CHECKER
                          if persistent.kokiri_unlock == False:
                               $ persistent.links_phone += 1
                               $ persistent.amount_of_normal_location_links += 1
                               $ persistent.kokiri_unlock = True
-          
+
                     if persistent.beach_knowledge == True: #BEACH LINK CHECKER
                          if persistent.beach_unlock == False:
                               $ persistent.links_phone += 1
                               $ persistent.amount_of_normal_location_links += 1
                               $ persistent.beach_unlock = True
-          
+
                     if persistent.burger_death_1 == True and persistent.cafe_death_1 == True and persistent.chinese_death_1 == True: #POTENTIAL PARK LINK CHECKER
                          if persistent.otherPlans_unlock == False:
                               $ persistent.links_phone += 1
                               $ persistent.amount_of_normal_location_links += 1
                               $ persistent.otherPlans_unlock = True
-          
-          
+
+
                     if persistent.amount_of_normal_location_links >= 2: #THIS CHECKS THE OTHER LINK CHECKERS OF LOCATIONS
                          if persistent.locations_subfolder == False:
                               $ persistent.amount_of_folder_links += 1
@@ -2036,24 +2560,24 @@ label Game_start2:
                               if persistent.otherPlans_unlock == True:
                                    $ persistent.amount_of_normal_location_links -= 1
                                    $ persistent.links_phone -= 1
-          
-          
-          
-          
+
+
+
+
                if persistent.other_subfolder == False: #This ensures that once the other subfolder is made the rest of the code doesn't trigger
-          
+
                     if persistent.burger_death_2 == True and persistent.cafe_death_2 == True and persistent.chinese_death_2 == True: # BREAKUP LINK CHECKER
                          if persistent.breakup_unlock == False:
                               $ persistent.links_phone += 1
                               $ persistent.amount_of_normal_other_links += 1
                               $ persistent.breakup_unlock = True
-          
+
                     if persistent.peeked_phone == True or persistent.kokiri_death_2 == True: # CALL LINK CHECKER
                          if persistent.call_unlock == False:
                               $ persistent.links_phone += 1
                               $ persistent.amount_of_normal_other_links += 1
                               $ persistent.call_unlock = True
-          
+
                     if persistent.amount_of_normal_other_links >= 2:
                          if persistent.other_subfolder == False:
                               $ persistent.amount_of_folder_links += 1
@@ -2065,7 +2589,7 @@ label Game_start2:
                               if persistent.call_unlock == True:
                                    $ persistent.amount_of_normal_location_links -= 1
                                    $ persistent.links_phone -= 1
-          
+
                if persistent.amount_of_folder_links >= 2: #This sets the restaurant folder
                     label restaurant_subfolder_enabler:
                          if persistent.restaurant_subfolder == False:
@@ -2078,10 +2602,9 @@ label Game_start2:
                elif persistent.amount_of_folder_links == 0:
                     if persistent.links_phone >= 2:
                          jump restaurant_subfolder_enabler
-     
-          else: 
-               l "Welcome back [persistent.name]! So, like I was saying before, where do you want to go-"
-               n "[persistent.date] is silent for a moment."
+
+          else:
+               call interrupted_dialogue(l, _( "Welcome back [persistent.name]! So, like I was saying before, where do you want to go-"), n, _( "[persistent.date] is silent for a moment." ))
                l "Oh I'm really sorry but my little [sis_sib], [persistent.date_sis], is calling. It's probably important so I will have to hang up for a bit. I'll call you back as soon as I can okay, [persistent.name]?"
                menu:
                     "Sure, take your time, I will be here when you call back.":
@@ -2096,15 +2619,15 @@ label Game_start2:
                          n "[date_sub!c] seemingly continued on with [date_pos] busy life, still attempting to enjoy life more by taking some time for [date_pred] to go on dates and the such."
                          n "From what you pick up here and there in random conversations [date_sub] [conj('date', 'seems', 'seem')] to be doing quite well for [date_pred]."
                          n "Now [date_sub] will probably be safe, as safe as a normal person is anyway."
-                         menu: 
+                         menu:
                               "Take care [persistent.date] and goodbye...":
                                    $ lilithAliveEnding = True
                                    $ ending_check = "abigailDistraction"
                                    $ persistent.lildeaths -= 1
                                    $ persistent.gallery_unlocked = True
                                    jump gameOver
-                    
-          
+
+
 
 
 label phone_start_choices:
@@ -2115,7 +2638,7 @@ label phone_start_choices:
           n "The market square where the reunion will happen is very close to the Chinese restaurant, you probably should get [date_obj] to go there."
 
      menu:
- 
+
           "How do burgers sound?" if not persistent.restaurant_subfolder or persistent.rockMode:
                jump burger_start
 
@@ -2125,28 +2648,28 @@ label phone_start_choices:
           "I heard the cafe has many exotic fish that swim around in aquariums. You'll absolutely love them!" if (not persistent.restaurant_subfolder and persistent.cafe_taste_knowledge) or (persistent.rockMode and persistent.cafe_taste_knowledge):
                jump cafe_start
 
- 
+
           "I'd like to go to the Chinese restaurant." if not persistent.restaurant_subfolder or persistent.rockMode:
                jump chinese_start
- 
+
           "You know, I have changed my mind, can't we just go take a walk in the park or something?" if persistent.burger_death_1 and persistent.cafe_death_1 and persistent.chinese_death_1 and not persistent.locations_subfolder and not onlyDates and not persistent.rockMode:
                jump phone_otherPlans
- 
+
           "I think it would be better if we didn't go on this date, for both of our sakes." if persistent.burger_death_2 and persistent.cafe_death_2 and persistent.chinese_death_2 and not persistent.other_subfolder and not onlyDates and not persistent.rockMode:
                jump phone_breakup
- 
+
           "Actually, could we meet in the Kokiri forest?" if persistent.kokiri_knowledge and not persistent.locations_subfolder and not persistent.rockMode:
                jump kokiri_start
- 
+
           "Hang on, I just need to make another quick call and then I'll be right back." if persistent.peeked_phone or persistent.kokiri_death_2 and not called_phone and not persistent.other_subfolder and not onlyDates and not persistent.rockMode:
                jump phone_callMenu
- 
+
           "Would you like to go to the beach instead?" if persistent.beach_knowledge and not persistent.locations_subfolder and not persistent.rockMode:
                jump beach_start
-          
-        
- 
- 
+
+
+
+
           "*Pick one of the three restaurants.*" if persistent.restaurant_subfolder and not persistent.rockMode:
                if kokiri_promiseCancelDate == True:
                               $ persistent.kokiriBrokenPromiseCancelDateTurnCounter += 1
@@ -2168,24 +2691,24 @@ label phone_start_choices:
                               $ persistent.kokiriBrokenPromiseCancelDateTurnCounter += 1
                               $ kokiri_promiseCancelDate = False
                menu:
- 
+
                     "Would you like to go to the beach instead?" if persistent.beach_knowledge:
-                         
+
                          jump beach_start
-    
+
                     "Actually, could we meet in the Kokiri forest?" if persistent.kokiri_knowledge:
                          jump kokiri_start
 
                     "You know, I have changed my mind, can't we just go take a walk in the park or something?" if persistent.otherPlans_unlock and not onlyDates:
                          jump phone_otherPlans
- 
- 
+
+
           "*Say something else*" if persistent.other_subfolder and not onlyDates and not persistent.rockMode:
                menu:
                     "Hang on, I just need to make another quick call and then I'll be right back." if persistent.peeked_phone or persistent.kokiri_death_2:
                          jump phone_callMenu
- 
- 
+
+
                     "I think it would be better if we didn't go on this date, for both of our sakes." if persistent.burger_death_2 and persistent.cafe_death_2 and persistent.chinese_death_2:
                          if kokiri_promiseCancelDate == True:
                               $ persistent.kokiriHonoredPromiseCancelDate = True
@@ -2226,8 +2749,7 @@ label phone_otherPlans:
 
                                    "I know about [persistent.date_ghost]." if persistent.brother_knowledge:
                                         l "That's a pretty weird thing to bring up right now isn't it?"
-                                        l "I still miss [ghost_obj] very much and-"
-                                        l "Hang on, how did you even know that? It's not like my family has been spreading the news ever since they moved."
+                                        call interrupted_dialogue(l, _( "I still miss [ghost_obj] very much and-"), l, _( "Hang on, how did you even know that? It's not like my family has been spreading the news ever since they moved." ))
                                         l "Have you... Have you been stalking me?"
                                         l "I'm sorry, I have no interest in dating a stalker, don't call me again or I'll have to get the police involved."
                                         jump phone_planeDeath
@@ -2271,7 +2793,7 @@ label phone_otherPlans:
                                         $ love_points -= 1
                                         $ love_meter_updater(False)
                                         $ onlyDates = True
-                                       
+
                                         jump phone_start_choices
 
 
@@ -2315,7 +2837,7 @@ label phone_callMenu:
           $ love_points = -1
           $ love_meter_updater(False)
           jump Game_start2
-     
+
      menu callMenu:
           "[persistent.date]" if callsMade == 1:
                n "That's probably a good idea. We wouldn't want to leave [date_obj] hanging."
@@ -2324,17 +2846,17 @@ label phone_callMenu:
                $ callsMade += 1
                $ policeCalled = True
                jump phone_call_police
-  
+
           "[persistent.date_sis]." if persistent.abigail_call_knowledge and not abbyCalled:
                $ callsMade += 1
                $ persistent.playerCalledAbigail = True
                $ abbyCalled = True
                if persistent.restrainingorderfamily_knowledge == True:
-                    
+
                     #Karma
                     $ persistent.restrainingorderfamily_violation_counter += 1
                jump phone_call_abigail
-  
+
           "[persistent.date_dad]." if persistent.david_call_knowledge and not davidCalled:
                $ callsMade += 1
                $ persistent.playerCalledDavid = True
@@ -2343,7 +2865,7 @@ label phone_callMenu:
                     #Karma
                     $ persistent.restrainingorderfamily_violation_counter += 1
                jump phone_call_david
-  
+
           "[persistent.date_ghost]." if persistent.james_call_knowledge and not jamesCalled:
                $ callsMade += 1
                $ jamesCalled = True
@@ -2352,7 +2874,7 @@ label phone_callMenu:
                     #Karma
                     $ persistent.restrainingorderfamily_violation_counter += 1
                jump phone_call_james
-  
+
           "[persistent.date_mom]." if persistent.lila_call_knowledge:
                $ callsMade += 1
                $ persistent.playerCalledLila = True
@@ -2361,7 +2883,7 @@ label phone_callMenu:
                     $ persistent.restrainingorderfamily_violation_counter += 1
                jump phone_call_lila
 
- 
+
 label phone_call_police:
      n "A bored sounding man picks up the phone."
      n "Knowing how small the town is, he's probably not expecting this call to be any more exciting than it was to wait on it."
@@ -2382,7 +2904,7 @@ label phone_call_police:
           "*Tell the police about the car crashing in against the Chinese restaurant's doors*":
                $ car_free = True #This will tell you the car hasn't been caught.
                jump policeResponse
-     
+
 
 label phone_call_abigail:
      $ persistent.familyContacted = True
@@ -2408,7 +2930,7 @@ label phone_call_abigail:
                     if abby_phone_counter == 0:
                          a "..."
                          a "I suppose you came with a lot of proof but I still don't entirely believe you. Although I do have an idea on how you could convince me."
- 
+
                          a "Conveniently enough I have thought about something like this happening before. I have a certain phrase that I would use to know if someone time traveled, relived the same day or anything like that."
                          a "I feel so dumb for saying it but if [persistent.date_nickname] is really suffering like you told me I'd gladly feel dumb to save [date_obj]."
                          a "The phrase goes: \"Drown the raven that cannot burn.\""
@@ -2422,14 +2944,14 @@ label phone_call_abigail:
                     else:
                          if abby_phone_counter == 2:
                               a "You'll need more proof than that to convince me [persistent.name], do you have any extra proof?"
- 
+
                          else:
                               a "Two pieces of proof already? Nothing that isn't logically explainable but who knows, this might just be real."
                               a "Do you have any proof left to really make me believe you [persistent.name]?"
                          menu:
- 
-                              
-  
+
+
+
                               "Alright, think of a random number." if not persistent.abigail_numberfakeout:
                                    $ persistent.abigail_numberfakeout = True
                                    a "...What?"
@@ -2437,7 +2959,7 @@ label phone_call_abigail:
                                    a "I don't even want to test if you'd get it right, because I'm sure there's some trick for that or something."
                                    a "So now, either you give me some real proof or I'm hanging up."
                                    jump phone_call_Abigail_convinceHer
- 
+
                               "I actually have no proof besides the number thing." if persistent.abigail_numberfakeout and abby_phone_counter == 0:
                                    a "..."
                                    a "You really thought that would somehow win me over?"
@@ -2459,8 +2981,8 @@ label phone_call_abigail:
                                    n "[sis_sub!c] just hung up on you. You should indeed not let [persistent.date] wait much longer."
                                    jump phone_callMenu
 
- 
- 
+
+
                               "So a priest, a monk and a rabbit enter a bar. Says the rabbit :\"Whoops, did you slip your tongue there [persistent.name]?\"" if persistent.abigail_numberfakeout and persistent.joke_knowledge and not abby_phone_joke :
                                    n "You tell [sis_obj] about how [persistent.date] was laughing for almost a full hour because of that joke when [persistent.date_sis] told it to [date_obj]."
                                    a "I mean, I just found that joke on the internet..."
@@ -2469,9 +2991,9 @@ label phone_call_abigail:
                                    $ abby_phone_counter -= 1
                                    $ abby_phone_joke = True #I'll use this to make sure that you can't select the same choice two times.
                                    jump phone_call_Abigail_convinceHer
- 
- 
- 
+
+
+
                               "I know about Mr. Bunfluff the pink bear and the time he scared both [persistent.date] and you in the middle of the night." if persistent.abigail_numberfakeout and persistent.bedcheck_knowledge and not abby_phone_bunfluff:
                                    a "I mean [persistent.date] could have told that story to one of [date_pos] friends and they could have then told it to you."
                                    a "It's not impossible for you to know about Mr. Bunfluff."
@@ -2479,18 +3001,19 @@ label phone_call_abigail:
                                    $ abby_phone_counter -= 1
                                    $ abby_phone_bunfluff = True #I'll use this to make sure that you can't select the same choice two times.
                                    jump phone_call_Abigail_convinceHer
- 
-  
+
+
                               "I know about your Quest games. *Describe plot*" if persistent.abigail_numberfakeout and persistent.quest_knowledge and not abby_phone_games:
                                    a "That's weird, I didn't think [persistent.date] mentioned my games to anyone."
                                    a "Maybe [date_sub] did after all, there is no way to really know..."
                                    a "Although [persistent.date] is not someone who would tell someone about something as personal as my games..."
-   
+                                   #TODO: You can also confront abigail about the seeming appearingce of the censor man and the trninity in her games but after the talk with lilith you can specifically ask her about her connection to the censor man
+
                                    a "You'll need more proof than that to convince me [persistent.name], do you have any extra proof?"
                                    $ abby_phone_counter -= 1
                                    $ abby_phone_games = True #I'll use this to make sure that you can't select the same choice two times.
                                    jump phone_call_Abigail_convinceHer
-  
+
                               "Drown the raven that never burns." if persistent.abigail_numberfakeout and persistent.drownRaven_knowledge:
                                    a "Did... did you really say that?"
                                    a "So it is actually true?"
@@ -2500,16 +3023,16 @@ label phone_call_abigail:
                                    a "What can I do to help?"
                                    label phone_call_abigail_convinced:
                                         menu:
-                                             "Could you come up with something so [date_sub] [conj('date', 'does', 'do')]n't go on this date with me and also [conj('date', 'does', 'do')]n't stay at [date_pos] house?" if persistent.plane_knowledge: 
+                                             "Could you come up with something so [date_sub] [conj('date', 'does', 'do')]n't go on this date with me and also [conj('date', 'does', 'do')]n't stay at [date_pos] house?" if persistent.plane_knowledge:
                                                   jump phone_call_abigail_topics_distractionforlilith
-     
-     
-     
+
+
+
                                              "I spoke to [persistent.date_dad] in a previous cycle. [dad_sub!c] told me that no one loves or misses [dad_obj] after what [dad_sub] did." if persistent.david_nolove_knowledge:
                                                   jump phone_call_abigail_topics_spoketodavid_noonelovesdavid
-     
-     
-     
+
+
+
                                              "I spoke to [persistent.date_dad] in a previous cycle. [dad_sub!c] told me [dad_sub] [conj('dad', 'blames', 'blame')] [dad_pred] for [persistent.date_ghost]' death and thinks [persistent.date] and [persistent.date_mom] do aswell." if persistent.david_blame_knowledge:
                                                   jump phone_call_abigail_topics_spoketodavid_davidblameshimself
 
@@ -2583,14 +3106,14 @@ label phone_call_abigail:
                                                                                           a "I think I would only bring down the studio by being in it, as if I am a parasite draining it's blood until there is nothing left but a drained carcass."
                                                                                           a "And yet, I want to go there, I want to work in the game design studio, that has been my dream for so long after all. But I know that if I were to go I would feel it, the lifeblood of the studio on my tongue, as I leave no drop of it behind."
                                                                                           a "After all, ruining the studio is not something I would do out of malicousness, moreso out of sheer incompetence. I just am not ready yet. I'm not sure if I'll ever be honestly."
-                                                                                
+
                                                                                 a "Anyway, that's all I want to share about it. It's quite personal and if I'm being honest I can't see how this could ever possibly save [persistent.date]."
                                                                                 a "Still, I am not the one stuck in the loop am I? So maybe I'm missing something."
                                                                                 a "Good luck and goodbye [persistent.name]."
                                                                                 n "And with that she hung up the phone."
                                                                                 jump phone_callMenu
 
-     
+
                                              "Actually I would just like to talk about something else.":
                                                   a "Sure, if that somehow helps [persistent.date_nickname] that's fine by me."
                                                   menu abigail_somethingElse:
@@ -2613,10 +3136,10 @@ label phone_call_abigail:
                                                                                 a "What interests me more is how [date_sub] responded."
                                                                                 menu:
                                                                                      "[date_sub!c] said that your art is genuinely really great and that [date_sub] [conj('date', 'hopes', 'hope')] one day you see it the same way. That there is always room for improvement no matter how good you are but that you have to call your art finished eventually so it can be seen by others.":
-                                                                                          a "I guess [date_sub] [conj('date', 'is', 'are')] right. I have to let my art go at some point if I want other people to see it." 
-                                                                                          a "Still, to tell you the truth, I don't think I'm ready yet for it to be seen. Letting go is scary isn't it? The moment I do so it's out of my control."         
-                                                                                          a "I'd prefer to hold on just a little longer..."    
-                                                                                          a "Although I'm glad [date_sub] [conj('date', 'seems', 'seem')] to like my writing at the very least, it makes me feel like I could be onto something."                                                  
+                                                                                          a "I guess [date_sub] [conj('date', 'is', 'are')] right. I have to let my art go at some point if I want other people to see it."
+                                                                                          a "Still, to tell you the truth, I don't think I'm ready yet for it to be seen. Letting go is scary isn't it? The moment I do so it's out of my control."
+                                                                                          a "I'd prefer to hold on just a little longer..."
+                                                                                          a "Although I'm glad [date_sub] [conj('date', 'seems', 'seem')] to like my writing at the very least, it makes me feel like I could be onto something."
                                                                                           a "..."
                                                                                           a "Did I say anything else?..."
                                                                                           menu:
@@ -2671,14 +3194,14 @@ label phone_call_abigail:
                                                                                 a "Keep [persistent.date_nickname] safe will you?"
                                                                                 n "And with that [sis_sub] hung up."
                                                                                 jump phone_callMenu
-                                                            
+
                                                                            "I see, and what are those games about if you don't mind me asking?" if abby_askedAboutGameTheme:
                                                                                 n "It's quiet once again, but this time it's different."
                                                                                 n "[sis_sub!c] [conj('sis', 'is', 'are')]n't thinking about what to say, [sis_sub] [conj('sis', 'is', 'are')] trying not to answer."
                                                                                 a "To be honest..."
                                                                                 a "I'd rather not answer that."
                                                                                 a "Can we talk about something else?"
-                                                                                $ abby_askedAboutGameTheme = True 
+                                                                                $ abby_askedAboutGameTheme = True
                                                                                 menu:
                                                                                      "Sure, that's alright.":
                                                                                           a "Thank you [persistent.name]."
@@ -2777,10 +3300,10 @@ label phone_call_abigail_topics_spoketodavid_davidblameshimself:
                n "[sis_sub!c] hung up."
                jump phone_callMenu
 
-                                        
 
 
-    
+
+
 
 
 label phone_call_david:
@@ -2799,7 +3322,7 @@ label phone_call_david:
                n "True to [dad_pos] world [persistent.date_dad] hung up."
                $ persistent.david_nolove_knowledge = True
                jump phone_callMenu
-  
+
           "[persistent.date_sis] still loves and misses you. [sis_sub!c] would be happy if you come back." if persistent.david_love_knowledge:
                n "You hear the man sigh."
                d "Poor [persistent.date_sis_nickname]..."
@@ -2815,6 +3338,7 @@ label phone_call_david:
                               d "[ghost_sub!c] loved that thing, ran all over the place taking pictures with it."
                               d "To the point [ghost_sub!c] didn't notice the car coming from aroundthe bend of the road as [ghost_sub] stood there to better photograph the potato fields."
                               d "It absolutely destroyed me but  even more so [persistent.date] since they were really close. [date_pos!c] [mom_par], [persistent.date_mom] was of course also devasted at the loss of one of [mom_obj] children."
+                              $ persistent.brother_knowledge = True
                               d "Their anger towards me built up so much I couldn't face them anymore."
                               d "They didn't deserve to have to live with [persistent.date_ghost] [ghost_pos] killer. If I wouldn't have given [ghost_obj] that camera [ghost_sub] would still be alive..."
                               d "Now I live in a hotel close to our old home. Every single day I have hated myself for wanting to come back to my family and hated myself for staying here."
@@ -2828,7 +3352,7 @@ label phone_call_david:
                                         jump phone_callMenu
                     "*Feign ignorance* Hang on, you said that you ruined your family and then left them. What caused that?" if persistent.david_blame_knowledge == True or persistent.brother_knowledge == True:
                          jump phone_call_david_whatHappenedBeforeHeLeft
-          
+
                     "Well, it seems like things were pretty hard for them. [persistent.date]'s [mom_parShort] even had to take a second job just to make ends meet." if persistent.lilaWorkedTwoJobs_knowledge:
                          d "What- She did? What happened to the money I gave [mom_obj]?"
                          menu:
@@ -2854,7 +3378,7 @@ label phone_call_david:
                                    n "[dad_sub!c] hung up on you."
                                    $ persistent.davidPayedMoney_knowledge = True
                                    jump phone_callMenu
-  
+
           "[persistent.date!c] is not mad because of [persistent.date_ghost], [date_sub] [conj('date', 'is', 'are')] just mad at you for leaving your family. [date_sub!c] might even consider forgiving you if you give a good apology." if persistent.david_apology_knowledge:
                d "...Really? I- I can't believe it. All this time..."
                d "...I hurt [date_obj] so much, all of them, while trying to do the exact opposite."
@@ -2898,14 +3422,14 @@ label phone_call_james:
      if persistent.met_james == False:
           if persistent.brother_knowledge == True:
                $ mysteriousCallerName = "???"
-          else: 
+          else:
                $ mysteriousCallerName = persistent.date_ghost
           q "Yo, who is this?"
           $ phone_caller = player_input("Enter your name.")
           $ phone_caller = phone_caller.strip()
           $ phone_caller = phone_caller.capitalize()
           q "[phone_caller] eh? Sorry, that doesn't really ring a bell."
-          
+
           menu:
                "You don't know me. I am a friend of [persistent.date]." if not persistent.jamesFakoutNumber_knowledge and not persistent.brother_knowledge:
                     q "[persistent.date!c]? That also doesn't seem to ring a bell so I think you might have the wrong number."
@@ -2920,7 +3444,7 @@ label phone_call_james:
                          n "Could it perhaps be [persistent.date]?"
                          $ persistent.lilithKeepsCalling_knowledge = True
                     n "This whole ordeal leaves you with more questions than answers, you should probably ask [date_obj] about it sometime soon."
-                    
+
 
                "[persistent.date_ghost]? Aren't you supposed to be dead?" if not persistent.jamesFakoutNumber_knowledge and persistent.brother_knowledge:
                     q "Well I'm not [persistent.date_ghost] man and last time I checked I sure as hell wasn't dead."
@@ -2944,7 +3468,7 @@ label phone_call_james:
 
           if persistent.kokiri_knowledge and persistent.kokiri_death_1:
                n "The best place to ask [date_obj] about it would probably be the kokiri forest."
-               n "Yet you are sure [date_sub] won't be pleased to know that you looked through [date_pos] phone."   
+               n "Yet you are sure [date_sub] won't be pleased to know that you looked through [date_pos] phone."
           else:
                n "The only question is how you would possibly bring it up, after all you had to go through [date_pos] phone to even discover all of this."
                n "You decide it's better to keep this to yourself until you find a way to ask [date_obj]."
@@ -2960,11 +3484,11 @@ label phone_call_james:
                n "Instead your phone pulls you into it. Then almost immediately you find yourself back to [persistent.ghost] in the white emptiness."
           else:
                n "Your phone begins to suck you in slowly but surely. Then next thing you know, you are standing right next to [ghost_obj] in the white emptiness."
-          j "So what do you want to ask me?" 
+          j "So what do you want to ask me?"
           jump jamesConversationMenu
 
 menu jamesConversationMenu:
-     
+
      "What is this place?":
           j "It didn't start out as any, although you might consider it one now."
           j "Here is essentially right before the end, the end of everything as we know it."
@@ -2978,7 +3502,7 @@ menu jamesConversationMenu:
           n "[persistent.date_ghost!c] points to something in the distance. When you try to see what it is your eyes fall on a tree with a thousand branches that seemingly pulsates."
           j "Their roots make it easier for other souls to stay here aswell, they get caught on those roots and then before long their own roots grow around the others."
           j "This \"place\" is essentially a clog, perpetuating itself."
-          menu: 
+          menu:
                "Then what where those polaroids I reached you with about?":
                     j "Those where a manifestation of yours I fear."
                     j "All of us have certain things lingering, perhaps for longer than we ever will."
@@ -2999,7 +3523,7 @@ menu jamesConversationMenu:
           n "The next bubble shows you in the ufo of kokiri forest, alone, with [persistent.date] nowhere in sight."
           n "The last bubble shows you popping a full blob of mayo straigth into your mouth at a fritstore near the beach."
           $ persistent.mayoProphecy_knowledge = True
-     
+
      "No matter what I try [persistent.date] keeps dying when I go on a date with [date_obj].":
           if persistent.lilithAliveAndRetriedCounter > 0:
                j "That is the thing, isn't it [persistent.name]?"
@@ -3012,7 +3536,7 @@ menu jamesConversationMenu:
                j "So isn't it perhaps better to just call it quits from here?"
                j "Or maybe you should look elsewhere instead?"
                n "[ghost_sub!c] [conj('ghost', 'pauses', 'pause')] for a moment after saying that. [ghost_sub!c] [conj('ghost', 'gives', 'give')] you a curious look, seemingly trying to gauge your reaction to what [ghost_sub] just said."
-          else: 
+          else:
                j "I see... That does indeed seem to be the case doesn't it?"
                j "Every interaction with [date_obj] just seems to lead to death and yet..."
                j "I know there is more out there, ways for [date_obj] to live."
@@ -3064,7 +3588,7 @@ menu jamesConversationMenu:
                                    j "Still, neither of our thoughts about that matter much do they? Yours do."
                                    j "So please [persistent.name], don't forget your own role in this story, the perks it can bring."
                                    j "Because I think it is more important than you might think."
-                                   
+
      "I'd like to just have a chat with you if that's fine.":
           j "Sure, I think I have enough energy to talk about one topic right now."
           j "So, what would you like to talk about?"
@@ -3080,7 +3604,7 @@ menu jamesConversationMenu:
                     j "So it feels good to have you personally deliver a message from them. It makes me more involved than I usually am here from the sidelines."
                     menu:
                          "I know what you mean [persistent.date_ghost], I feel the same way.":
-                              
+
                               j "Oh, you do?"
                               j "Why is that [persistent.name]?"
                               menu:
@@ -3143,7 +3667,7 @@ menu jamesConversationMenu:
                                                                  j "Even the very fact that we are having this conversation right now says something about you, doesn't it?"
                                                                  j "Now, what that might be, that is a harder question, especially because it could have multiple answers."
                                                                  j "I would suggest thinking about what the answer for you'd be, even if only for a second."
-                                                            
+
                                                             "I never thought about it like that, what is the point of even interacting with anyone then?":
                                                                  j "Don't you see [persistent.name]? That's precisely the point. To try to get a glimpse of someone's being, of their thoughts. Of all the things that make them, well... them."
                                                                  j "Sometimes it can be really fun learning someone you thought you knew actually has so much more to them."
@@ -3155,7 +3679,7 @@ menu jamesConversationMenu:
                                              "How could we ever be friends? [date_sub!c] can't even be aware of my true presence unless I tell [date_obj] about it. Even then, [date_sub] can only glimpse it, [date_sub] can never truly see me. I can never truly speak my mind to [date_obj], I'm always limited by the choices the game forces me to choose from. So how could I possible even show [date_obj] a sliver of my true self?":
                                                   jump jamesTalk_dividedExistence
 
-                                        
+
                          "That sounds really lonely [persistent.date_ghost], you really shouldn't sacrifice yourself for your family like this.":
                               j "It does sound far from ideal doesn't it? You are absolutely right."
                               j "Yet, knowing that if anything were ever to happen with them I could help from here..."
@@ -3175,7 +3699,7 @@ menu jamesConversationMenu:
                                         n "You try your hardest to imagine the trees reverting to a human, to reverse the process that made them this way, you are unable to see them as anything but the monstrosities they are."
                                         j "It's a side-effect of being here too long. We are supposed to move on after we come here, to be reborn... but a lot of us have... trouble letting go."
                                         j "If I don't move on sooner or later, I'll be like that aswell. Even knowing that I can't bring myself to let [persistent.date] go, to let my family go."
-                                        
+
                                    else:
                                         j "Do you remember those... trees I told you about?"
                                         j "They too were once human. However clinging onto something never meant to be kept slowly twisted them into these abominations."
@@ -3184,14 +3708,14 @@ menu jamesConversationMenu:
                                         j "One that will affect you all the same."
                                         j "Believe me [persistent.name], holding on too tight can make you do really ugly things."
                                         j "Even though you would not twist into one of those trees you still would not like what you will become."
-                                   
+
                                    j "So please [persistent.name], let [date_obj] go before it becomes even harder."
                                    j "You are stuck in a situation you can hardly win."
                                    j "It's time to play by your own rules."
                                    j "I've exhausted too much of my energy having this conversation. You can come visit me again some other time if you'd like although I'd suggest just giving me a call if you find my number."
                                    j "I'll send you back now, good luck [persistent.name]."
                                    jump game_start
-                              
+
                               menu:
                                    "You say you've been watching your family, have you ever thought about reaching out to them?":
                                         j "Constantly, it hurts me so much to see how them still so affected by my death."
@@ -3231,8 +3755,8 @@ menu jamesConversationMenu:
           j "We spent an hour or so searching for fairies, of course never finding one but at the end of it [date_sub] forgot all about [date_pos] bad grade."
           $ persistent.james_story_knowledge = True
           j "Hopefully this might help repair things somewhat. Best of luck [persistent.name]."
-          jump jamesLowEnergy    
-                    
+          jump jamesLowEnergy
+
 
           if not called_James:
                j "I have exhausted most of my energy having this conversation. If you have anything else to ask me I'd prefer if you didn't come back through the same means as last time."
@@ -3244,13 +3768,13 @@ menu jamesConversationMenu:
 
 
 jump Game_start2
-          
+
 label jamesLowEnergy:
      j "I have to go now, keeping up this connection asks a lot of energy from me."
      j "I'll send you back to your home now. Good luck [persistent.name]"
      n "[persistent.date_ghost] hung up."
-     jump phone_callMenu              
- 
+     jump phone_callMenu
+
 label phone_call_lila:
      $ persistent.familyContacted = True
      li "Hello, are you Sam, [persistent.date_sis]'s teacher? " #(The teacher likes being talked to with just their first name, this makes it eassier for them to be both a guy and a girl if the player is a guy or a girl.)
@@ -3286,7 +3810,7 @@ label phone_call_lila:
                                                        n "She hung up the phone, she seemingly saw right through you."
                                                        n "You might need [persistent.date_sis_nickname]'s help."
                                                        jump phone_callMenu
-                                                  
+
                                                   "Last semester [sis_sub] scored 14 points out of 20 on my exam." if persistent.lilaCallRecievedAbbyProof:
                                                        li "So you remember that but not what your mail is about?"
                                                        li "{size=*0.5}Are you drunk?{/size}"
@@ -3304,7 +3828,7 @@ label phone_call_lila:
                                                                  li "Goodbye either way."
                                                                  n "She hung up."
                                                                  jump phone_callMenu
-                                                  
+
                               "Actually I would like to talk about that later today, first I'd like to talk about your financial status if I may. [persistent.date_sis!c] told me you are struggeling, there are certain programs that can help with that." if persistent.davidPayedMoney_knowledge:
                                    li "Oh... I see."
                                    li "Well Sam, I'm not sure why [persistent.date_sis] has brought that up because that's not really the truth at all."
@@ -3321,8 +3845,8 @@ label phone_call_lila:
                                                        li "Likewise, I'm sure you're very busy, goodbye Sam."
                                                        n "She hung up the phone."
                                                        jump phone_callMenu
-                                             
-  
+
+
                               "About that, I'd rather meet up with you and [persistent.date_sis] in person to talk my mail regarding the game design competition. Could you meet me at the market square?" if persistent.lilaToldAbbyOpportunity_knowledge:
                                    li "I see... I'm not sure why you didn't mention that in your mail, but I suppose we could do that. We'll see you there."
                                    li "I want [persistent.date_sis_nickname] to get all the chances [sis_sub] [conj('sis', 'deserves', 'deserve')] so thank you very much for your help, Sam."
@@ -3331,8 +3855,8 @@ label phone_call_lila:
                                    n "And with that she hung up."
                                    $ reunion_lilaPresent = True
                                    jump phone_callMenu
-                                   
-  
+
+
           "No, I am [persistent.name]." if not persistent.name == "Sam":
                li "[persistent.name]? That doesn't really seem to ring a bell."
                jump call_lilaHangupPhone
@@ -3340,7 +3864,7 @@ label phone_call_lila:
                     li "In any case, I have to go now. I'm expecting a call from my [sis_child]'s teacher soon."
                     n "Just like that she hung up on you."
                     jump phone_callMenu
-               
+
 
           "I am a Sam, but not the Sam you're waiting for." if persistent.name == "Sam":
                li "Huh, another Sam? What are the chances of that?"
@@ -3355,7 +3879,7 @@ label doNotPickUpThePhone:
                "Go to the Kokiri forest on your own.":
                     $ kokiri_entered_alone = True
                     jump kokiri_start
-               "Try to move on.": 
+               "Try to move on.":
                     jump doNotPickUpThePhoneMoveOn
      label doNotPickUpThePhoneMoveOn:
           if persistent.lildeaths == 0:
@@ -3410,6 +3934,7 @@ label doNotPickUpThePhone:
                #Ending
                $ lilithAliveEnding = True
                $ ending_check = "quitter extraodinaire"
+               #A seed yet dormant.
                #The player hasn't really "earned" the credits this soon.
           elif persistent.lildeaths < 9:
                n "Well, that was quite quick."
@@ -3421,40 +3946,44 @@ label doNotPickUpThePhone:
                #Ending
                $ lilithAliveEnding = True
                $ ending_check = "quitter"
-               
-     
-          elif 9 <= persistent.lildeaths <= 20: 
+               #A seed barely sprung
+
+
+          elif 9 <= persistent.lildeaths <= 20:
                if persistent.kokiri_knowledge == True and persistent.kokiri_death_1 == True:
                     n "Maybe it's for the best... Although surely it can't be?"
                     n "The thought keeps gnawing at you. There has to something you can do, right?"
                     #Ending
                     $ lilithAliveEnding = True
                     $ ending_check = "anEnding"
+                    #A seed bringing sickness
                     $ persistent.game_credits = True
                elif persistent.kokiri_knowledge == False:
                     n "I just know a breakthrough is right around the corner, maybe there's something you're missing?"
                     n "With so much death no one would blame you for calling it here, however there's much more to see."
                     n "Would you really want to miss out on all of that?"
+                    #A seed that will never know the woods
                     #Ending
                     $ lilithAliveEnding = True
                     $ ending_check = "unseenContent"
                     $ persistent.game_credits = True
-     
+
           elif persistent.lildeaths > 20:
-     
+
                n "Letting go is never easy."
                n "Especially after holding on for [persistent.lildeaths] times. I'm glad you found the strength [persistent.name]."
                n "At the very least you know [persistent.date] will be fine."
                n "At the very least you still have all of your memories of the times you spent together."
                n "If only you could somehow make more memories and have [date_pos] live..."
                n "If only..."
-     
+
                #Ending
                $ lilithAliveEnding = True
                $ ending_check = "lettingGo"
                $ persistent.game_credits = True
-     
-     
+               #A seed once planted, a life once birthed, now burried
+
+
           $ persistent.times_phone_declined += 1
           $ persistent.lildeaths -= 1
           jump gameOver
@@ -3463,13 +3992,13 @@ label restaurant_death_1_prevented_explanation:
      menu:
           "I was joking.":
                jump prevented_joking
-  
+
           "I'm in some sort of groundhog day scenario, I keep reliving the same day.":
                jump prevented_groundhog
-  
+
           "I'm a psychic, I knew you would die if I didn't prevent it.":
                jump prevented_psychic
-  
+
           "*Remain silent*":
                jump prevented_silent
 
@@ -3515,16 +4044,16 @@ label prevented_proof:
           menu:
                "It's 20.":
                     jump proof_answer_wrong
-   
+
                "It's 38.":
                     jump proof_answer_wrong
-   
+
                "It's -17.":
                     jump proof_answer_wrong
-   
+
                "It's -72,8947, can we move on now?" if persistent.groundhog_answer_right_knowledge:
                     jump proof_answer_right
-   
+
                "Alright, now tell me which number you're thinking of.":
                     jump proof_giveAnswer
 
@@ -3535,16 +4064,16 @@ label prevented_proof:
           menu:
                "It's apple.":
                     jump proof_answer_wrong
-   
+
                "It's abyss.":
                     jump proof_answer_wrong
-   
+
                "It's photosynthesis.":
                     jump proof_answer_wrong
-   
+
                "It's electronegativity obviously." if persistent.psychic_answer_right_knowledge:
                     jump proof_answer_right
-   
+
                "Alright, now tell me the word.":
                     jump proof_giveAnswer
 
@@ -3556,7 +4085,7 @@ label proof_answer_wrong:
      elif psychic == True:
           l "That's wrong, I knew you wouldn't guess electronegativity."
           $ persistent.psychic_answer_right_knowledge = True
-     if love_meter >= 2: 
+     if love_meter >= 2:
           l "Look [persistent.name], I actually had a nice time with you but I can't do this."
           l "I want the truth about what's going on and and if you'll just lie about it you better find a trick to make it convincing."
      else:
@@ -3564,12 +4093,12 @@ label proof_answer_wrong:
           l "I tried going on this date because I thought it could be fun, I was very wrong."
           if chinese == True:
                l "Thank you for \"saving\" me but I don't appreciate being lied to and treated badly."
-          else: 
+          else:
                l "I am thankful that you somehow saved me. However you did treat me badly and lied to me aswell."
                l "That's something I don't appreciate at all."
 
           l "So goodbye [persistent.name]. Don't try to contact me again."
- 
+
      jump car_death
 
 label proof_answer_right:
@@ -3577,13 +4106,13 @@ label proof_answer_right:
           n "[persistent.date!c] looks absolutely flabergasted, [date_pos] mouth frozen slightly open for a moment or two."
           l "So you were actually telling the truth?"
           l "You're really doing a groundhog-day? Even with your proof it's hard to accept it."
-          
+
      elif psychic == True:
           n "A glimpse of utter shock appears lightning-fast on [persistent.date]'s face."
           l "Wait, you... You guessed the word I was thinking of?"
           l "You did say you would but I didn't... expect you to actually get it right."
           l "This is all so surreal, you really could be a psychic. Even with that proof it's hard to accept it."
-    
+
      l "When I say I believe you will an entire camera crew come out of nowhere to make fun of me for some bad tv show?"
      l "Let's say I'm still on the fence but willing to hear you out so we won't have the camera crew barge in on us just yet."
      l "What is this all about?"
@@ -3593,12 +4122,12 @@ label proof_giveAnswer:
      if groundhog == True:
           $ persistent.groundhog_answer_right_knowledge = True
           l "Alright, but that defeats the point doesn't it? The number I had in mind was -72,8947."
-         
+
 
      elif psychic == True:
           $ persistent.psychic_answer_right_knowledge = True
           l "Alright, but that defeats the point doesn't it? The word I was thinking of is electronegativity."
-     
+
      if chinese == False:
           if psychic == True:
                l "Listen, I do appreciate you saving me, but do you really think you can just lie to me?"
@@ -3679,7 +4208,7 @@ label proof_convincePast:
                n "[date_sub!c] [conj('date', 'decides', 'decide')] to atleast try to buy that explanation for now."
           else:
                n "[persistent.date!c] gives you a skeptical look, but since you did save [date_pos] life [date_sub] [conj('date', 'decides', 'decide')] to roll with it."
-     
+
      l "..."
      l "If I'm honest with you [persistent.name], this really is making my head hurt."
      l "Although if you tell the truth, I really need to give this some thought. How could I convince my past self to trust you?..."
@@ -3695,20 +4224,20 @@ label proof_convincePast:
           l "Once upon a time there was a world, but that world doesn't concern this story."
           l "For the story we need to look high up, at the inkfilled sea some like to call the night."
           l "Floating in that sea is the majestic moon herself who guides us through it and turns gold to silver, confidence to elegance."
- 
+
      elif cafe == True:
           $ persistent.story_medium_knowledge = True
           l "The majestic moon is far from alone though, in the dark she is acompagnied by a thousand stars that shine almost as bright as herself and one special raven with a silver crown."
           l "The little raven was a prince, his parents ruled their raven-kingdom on a nice throne carved out from the wood of an oak."
           l "The prince would one day inherit the throne but he still felt sad somehow. That was untill he noticed a silver light reflecting from his crown as he was between waking and dreams."
- 
+
      elif chinese == True:
           $ persistent.story_end_knowledge = True
           l "The raven looked up and noticed the shining moon and from that day on he never left [date_obj] side."
           l "They talk for hours, about everything and nothing. When the night would end in one part of the world the raven would follow the moon to another."
           l "To this day you can still clearly see them when they come visit you."
           l "The end."
- 
+
      l "That's the end of this part. Like I said, you are the only person I've ever told this."
      l "So I hope you'll make good use out of it."
      menu:
@@ -3724,7 +4253,7 @@ label groundhog_breakingLoop:
      menu:
           "It does, I broke the loop once and for all." if cafe == True and persistent.cafe_death_2 == False or chinese == True and persistent.chinese_death_2 == False or burger == True and persistent.burger_death_2 == False:
                jump groundhog_breakingLoop_loopGone
-          
+
           "It does, I broke the loop once and for all. (Lie)" if cafe == True and persistent.cafe_death_2 == False or chinese == True and persistent.chinese_death_2 == False or burger == True and persistent.burger_death_2 == False:
                jump groundhog_breakingLoop_loopGone
 
@@ -3816,7 +4345,7 @@ label loopGone_happyForYou:
                jump loopGone_happyForYou_real
           else:
                jump loopGone_happyForYou_fakeout
-  
+
      elif chinese == True:
           if persistent.chinese_death_2 == True:
                jump loopGone_happyForYou_real
@@ -3868,16 +4397,16 @@ label groundhog_breakingLoop_loopStillExists:
                               l "Maybe our loop is the Universe itself being against our date, as ridiculous as that sounds."
                               l "Although I really am enjoying my time with you, so I hope there is another way."
                               l "Still, if all else fails we should keep that option in mind."
-                         else: 
+                         else:
                               n "[date_sub!c] [conj('date', 'lets', 'let')] out a small sigh of relief."
                               n "[date_sub!c] seemingly [conj('date', 'is', 'are')] not aversed to the idea."
                               l "I think you are right. This loop might be trying to show that we do not work well together."
                               l "So who are we to fight against that?"
-                              
+
                     "Maybe we just need to keep you safe? Perhaps the loop is your protector?":
-                         l "That is an interesting idea. Either way, as long as you keep me safe I'm not complaining." 
+                         l "That is an interesting idea. Either way, as long as you keep me safe I'm not complaining."
                          l "Although before this loop I never really came close to dying at all. So it is strange I did at the same time of the loop."
-                         l "Still, right now any logical lead at all might be worth following."      
+                         l "Still, right now any logical lead at all might be worth following."
                          if persistent.dumbo_knowledge:
                               call allergyInterject from _call_allergyInterject
 
@@ -3888,7 +4417,7 @@ label groundhog_breakingLoop_loopStillExists:
                elif cafe == True:
                     $ changeableWord = "was killed by that merlin"
                elif chinese == True:
-                    $ changeableWord = "died because of my allergy"  
+                    $ changeableWord = "died because of my allergy"
                l "So last time I [changeableWord], right?"
                n "You give [date_obj] a quick nod."
                l "This time I didn't, and yet you said the loop was still not broken, so what will happen next?"
@@ -3903,10 +4432,11 @@ label groundhog_breakingLoop_loopStillExists:
                          jump loopStillExists_stillDying
 
                     "I don't know, we never got this far here before. I just have a hunch we aren't out yet.":
-                         l "I see, but then there's still a chance I will li-"
+                         l "I see, but then there's still a chance I will li-" #TODO: Convert this one aswell with the interupted text?
                          jump restaurant_death_2
-               
+
                label loopStillExists_stillDying:
+                    #TODO: Convert this one aswell with the interupted text?
                     if chinese:
                          l "What? Geese? That's ridiculou-"
                     else:
@@ -3941,7 +4471,7 @@ menu allergyInterject:
                               l "I can't do this anymore [persistent.name]. Something feels very wrong."
                               l "It's just better if I leave. Goodbye."
                               jump car_death
-          
+
           l "So I already came into close contact with death before, but that time I didn't... you know, die."
           l "What does that have to do with this time? If it's even related at all."
           menu:
@@ -3959,12 +4489,14 @@ menu allergyInterject:
                          l "But don't you think we might be running out of time?"
                          l "Shouldn't we try to instead think about what will happen next?"
                          l "Or maybe try to think of a way to break this loop once and for all, without me dying?"
+                         #TODO: Convert this one aswell with the interupted text?
                          l "Surely that'd be a better use of our ti-"
                          jump restaurant_death_2
                     else:
                          l "Really? Are you sure there aren't...  {size=*2}more important matters at hand?!{/size}"
                          l "Look, I didn't mean to yell, but if you really want to save me then we shouldn't waste our time, should we?"
                          l "We should focus on finding a way to stop me from dying to break this loop."
+                         #TODO: Convert this one aswell with the interupted text?
                          l "That's clearly a better use of our ti-"
                          jump restaurant_death_2
 
@@ -3995,14 +4527,14 @@ label groundhog_escapeFate:
 
      if persistent.dumbo_knowledge:
           call allergyInterject from _call_allergyInterject_1
-    
+
      l "So, why is all of this happening all of the sudden?"
      l "Surely this isn't random at all, right?"
- 
+
      menu:
           "I think it has to do with me, you seem to die every time we're together.":
                jump groundhog_escapeFate_myFault
- 
+
           "It seems as if it's fated.":
                jump groundhog_escapeFate_yourFate
 
@@ -4037,7 +4569,7 @@ label groundhog_escapeFate_myFault:
      if love_meter >= 2:
           l "...what would happen if  we don't go on a date?"
           l "Have you ever tried cancelling? Maybe that would save me?"
-     else: 
+     else:
           l "Have you ever considered not going on this date?"
           l "Surely then I wouldn't die?"
 
@@ -4045,10 +4577,10 @@ label groundhog_escapeFate_myFault:
           "I tried to cancel the date, have it somewhere else, or just not show up, but it all ends with you dying. (Lie)" if persistent.plane_knowledge and persistent.ending_breakup and persistent.times_phone_declined > 0:
                #This is a lie. Not picking up the phone makes her live.
                jump escapeFate_myFault_ITriedTo
-  
+
           "But I love spending time with you, I'd hate to have to throw all of that away.":
                jump escapeFate_myFault_butILoveYou
-  
+
           "I haven't tried that yet actually.":
                jump escapeFate_myFault_didNotTryYet
 
@@ -4077,8 +4609,8 @@ label escapeFate_myFault_butILoveYou:
           l "Which is why we should really give it our all to find a different way. However if all else fails we might have to consider ending it."
           n "[date_sub!c] [conj('date', 'lets', 'let')] out a big sigh."
           l "Still, we can't give, surely there's another way to solve things. If all else fails we'll just have to confront the Moirai themselves!"
-          
-     else: 
+
+     else:
           if not chinese:
                l "I'm not sure you understand [persistent.name], my life is literally at stake."
           else:
@@ -4145,8 +4677,8 @@ label groundhog_escapeFate_yourFate:
                     $ death_narration = "It seems [date_sub] [conj('date', 'was', 'were')] quite optimistic, you only bought [date_obj] a few extra seconds."
                elif cafe == True:
                     $ death_narration = "It seems [date_sub] [conj('date', 'had', 'have')] a few extra minutes of life thanks to you. Although maybe [date_sub] would wish [date_sub] didn't."
-               
-               jump restaurant_death_2 
+
+               jump restaurant_death_2
 
 label psychic_auraOfDeath:
      l "An aura of death? Is this some sort of joke?..."
@@ -4158,7 +4690,7 @@ label psychic_auraOfDeath:
      menu:
           "It sure is!":
                jump explanation_stoppedDeath
- 
+
           "Actually you're still going to die, this time because of a swarm of geese." if chinese and persistent.chinese_death_2:
                jump explanation_stillDying
 
@@ -4167,7 +4699,7 @@ label psychic_auraOfDeath:
 
           "Actually you're still going to die, this time by drowning." if cafe and persistent.cafe_death_2:
                jump explanation_stillDying
-               
+
 label explanation_stoppedDeath:
      if burger == True and persistent.burger_death_2 == True or cafe == True and persistent.cafe_death_2 == True or chinese == True and persistent.chinese_death_2:
           n "... Do you truly believe that player? You have seen what comes next, right?"
@@ -4226,21 +4758,21 @@ label explanation_stillDying:
                                    l "Now we both know how it's going to end for me all we can do is just wait for the inevitable."
                                    l "It kills me how we can't do anything at all, my mind's rapidly racing trying to come up with a remedy yet can't find any."
                                    l "If I could fully accept that this is the end, maybe it'd be easier? But I can't. Accepting that would break me."
-                              
+
                     jump restaurant_death_2
 
-     else: 
+     else:
           l "Really? I was already sceptical and now the new thing is geese killing me? That's just ridiculous."
           if psychic == True:
                $ fritfood == "word"
-          else: 
+          else:
                $ fritfood == "number"
 
           l "I can't entirely explain how you guessed my [fritfood] but this, all of this, is just some sort of practical joke, right?"
           l "Besides, it really doesn't matter if it's true or not. Your actions spoke volumes. You don't care enough about me to want to save me."
           l "If that wasn't the case, why would you treat me this way? I'm out [persistent.name], whatever this is, I don't want a part in it."
           jump car_death
-          
+
 label restaurant_death_2_preventionAttempt:
      if burger and burger_car_death:
           $ stillDying_noEscape = True
@@ -4248,12 +4780,12 @@ label restaurant_death_2_preventionAttempt:
           $ stillDying_noEscape = True
      if chinese and chinese_car_death:
           $ stillDying_noEscape = True
-          
+
      if cafe:
           l "Is it really that heavy? We don't need to move it all the way afterall, just enough to slip past."
           l "Let's check it out, just in case."
           n "[persistent.date!c] and you walk to the enormous closet made of lignum vitae."
-          n "[date_sub!c] [conj('date', 'inspects', 'inspect')] it for a brief moment, placing [date_obj] firmly against it. Then [date_sub] [conj('date', 'starts', 'start')] pushing with all of her might." 
+          n "[date_sub!c] [conj('date', 'inspects', 'inspect')] it for a brief moment, placing [date_obj] firmly against it. Then [date_sub] [conj('date', 'starts', 'start')] pushing with all of her might."
           n "However, the closet refuses to even budge in the slightest."
           n "Soon a few guests closest by turn to judge the situation."
           n "This seems to serve as a big enough nudge to steer her away from continuing her efforts."
@@ -4272,7 +4804,7 @@ label restaurant_death_2_preventionAttempt:
                     b "What is the emergency?"
                     menu:
                          "We really want to see rest of the aquarium upstairs.":
-                              
+
                               b "I'll be with you in a bit. There are some other customers that need to be served first."
                               n "It might be your imagination but the barista seems to be deliberately taking his time with every customer."
                               n "When everyone is finally served he looks around one last time to see if no one else, anyone else, needs him."
@@ -4289,9 +4821,9 @@ label restaurant_death_2_preventionAttempt:
                               l "When they notice the exitseems to be stuck panic grows even more. They push against it with all of their strength, but the door doesn't even budge."
                               n "Soon the fish are no longer flopping, instead freely swimming around in the water, whihc now is flowing up to your middle."
                               n "[persistent.date!c] and you give eachother a knowing look."
-                              if love_meter > 2: 
+                              if love_meter > 2:
                                    n "The two of you wait for death in eachothers arms."
-                              else: 
+                              else:
                                    n "All you can do is wait for death."
 
                               n "You do not have to wait long at all for it."
@@ -4307,7 +4839,7 @@ label restaurant_death_2_preventionAttempt:
                               n "Sadly, regardless of the quality of his performance, your words robbed a lot of people their appetite."
                               n "Quite a few customers begin to leave."
                               n "The barista looks even more terified now."
-                              b "I would like you to leave now please, or I will have to call the cops." 
+                              b "I would like you to leave now please, or I will have to call the cops."
                               n "[persistent.date!c] and you shamefully start headingtowards the exit."
                               l "I think you might have come across slightly too strong [persistent.name]."
                               n "Things are quiet for a moment, the few customers that remain just awing at you in silence."
@@ -4319,13 +4851,13 @@ label restaurant_death_2_preventionAttempt:
                               n "The two of you leave the cafe in shame."
                               if persistent.cafe_car_death == True:
                                    n "Just like clockwork the red Sedan shows up once more."
-                              elif persistent.chinese_car_death or persistent.burger_car_death or persistent.kokiri_death_2: 
-                                   n "Suddenly you notice the red Sedan. It seems you aren't safe from it in here either." 
-                              else: 
+                              elif persistent.chinese_car_death or persistent.burger_car_death or persistent.kokiri_death_2:
+                                   n "Suddenly you notice the red Sedan. It seems you aren't safe from it in here either."
+                              else:
                                    n "Suddenly you notice a red Sedan."
                               n "It drives straight into the two of you."
                               jump car_death_result
-     elif chinese:                 
+     elif chinese:
           n "[persistent.date!c] and you walk into the women's restroom together."
           n "There is no one else there. You smell the destinct scent of roses, upon further inspection it seems to come from an aroma difuser."
           l "So, in here we should be safe, right?"
@@ -4361,14 +4893,14 @@ label restaurant_death_2_preventionAttempt:
 label psychic_dateToSave:
      l "...That's rather convoluted isn't it?..."
      l "Couldn't you just have told me this like a week before it would happen?"
- 
+
      menu:
           "Oh yeah, and you would just believe a random person telling you that you will die of an allergy in a Chinese restaurant on a specific day?" if burger:
                jump psychic_dateToSave_youWouldNotBelieveMe
-  
+
           "Oh yeah, and you would just believe a random person telling you that you will die by being crushed by a great white shark in a fish themed cafe on a specific day?" if cafe:
                jump psychic_dateToSave_youWouldNotBelieveMe
-  
+
           "Oh yeah, and you would just believe a random person telling you that you will die because of a gunshot wound in a burger restaurant on a specific day?" if chinese:
                jump psychic_dateToSave_youWouldNotBelieveMe
 
@@ -4383,7 +4915,7 @@ label psychic_dateToSave_youWouldNotBelieveMe:
      menu:
           "I think it might not be wise to tease death itself. ":
                jump youwouldntbelieveme_doNotteaseDeath
- 
+
           "Take that death, we've won, woohoo!":
                jump youwouldntbelieveme_teaseDeath
 
@@ -4397,7 +4929,7 @@ label psychic_dateToSave_youWouldNotBelieveMe:
 label youwouldntbelieveme_doNotteaseDeath:
      l "Common, let's celibrate. We just cheated death!"
      l "Don't be so worried, what's the worst thing that could happen?"
- 
+
      menu:
           "Yeah, you're probably right- Wait, why did you say that? Now we are going to die for sur-.":
                jump restaurant_death_2
@@ -4415,11 +4947,11 @@ label psychic_justHelpingOut:
           l "There's certainly a possibility that I might be unaware of an allergy to an ingredient, but you {b}sensing{/b} it?"
           if love_meter == 1:
                l "What, are you a psychic allergist? Well, I get the gist alright, the gist that you are just making this nonsense up as you go."
-               l "Although... there is {i}some{/i} truth to what you are saying, isn't there?" 
+               l "Although... there is {i}some{/i} truth to what you are saying, isn't there?"
                l "I feel it somehow. I guess that makes me a psychic too, huh?"
                n "[date_sub!c] practically [conj('date', 'scoffs', 'scoff')] those words at you."
                l "So, am I safe now? Or is there still something else?"
-          else: 
+          else:
                l "That's where I struggle to accept this whole scenario a bit."
                l "Although somehow, I don't think you're lying about the allergy thing. Besides, I can either believe you or risk it and maybe die."
                l "The food here is to metaphorically die for, but I wouldn't like to make that literal."
@@ -4464,13 +4996,13 @@ label prevented_psychic:
           l "So you knew I was going to be skewered by a merlin because you are psychic?"
           l "However thankful I am for you saving me you have to admit that sounds quite far-fetched."
           l "Do you have any proof to maybe show you're a psychic?"
- 
+
      menu:
           "I'm not sure how to convince you honestly":
                jump prevented_noProof
- 
+
           "Alright, pick a word, doesn't matter which one but make it hard to guess.":
-               jump prevented_proof 
+               jump prevented_proof
 
 label prevented_silent:
      l "...Listen, I can't do this."
@@ -4485,7 +5017,7 @@ label prevented_silent:
                l "This just comes of as weird if I'm being honest."
      else:
           l "You can't just not give me any explanation after what just happened."
-          l "I'm really thankful for you saving my life and everything but I think at the very least I deserve one." 
+          l "I'm really thankful for you saving my life and everything but I think at the very least I deserve one."
           l "I want to understand [persistent.name], I really do., but this is just too much."
      l "I think it's better for the both of us if I just leave."
      jump car_death
@@ -4496,11 +5028,11 @@ label explanation_noTimeToExplain:
                if persistent.fleeingDeaths_counter_knowledge == 0:
                     n "Together you burst through the exit, bracing yourself for the impact of the red Sedan."
                     n "However, nothing happens. It seems like your call to the police worked out well enough."
-               else: 
+               else:
                     n "Together you burst through the exit, finally having dealt with the drunk driver."
                n "Once out the two of you continue to run as if death itself follows."
                n "[persistent.date!], still unaware of why [date_sub] even [conj('date', 'is', 'are')] running, merely doing so because [date_sub] [conj('date', 'doesn', 'don')]'t want to find out whatever you're running away from."
-               
+
                if persistent.fleeingDeaths_counter_knowledge == 0:
                     n "Eventually the two of you pass by the side of an empty street. The calm feels like a welcome break from all the chaos you have been slowly getting accustomed to."
                     n "It's not quiet for long, as soon the sound of screeching wheels and loud laughter takes it place."
@@ -4508,7 +5040,7 @@ label explanation_noTimeToExplain:
                     n "You manage to jump away from it just in the nick of time but [persistent.date] of course doesn't."
                     n "You know what you have to do, you've come too far to just give up now."
                     $ persistent.fleeingDeaths_counter_knowledge += 1
-                    menu: 
+                    menu:
                          "I retry.":
                               jump explanation_noTimeToExplain
 
@@ -4516,13 +5048,13 @@ label explanation_noTimeToExplain:
                     n "Once again the two of you are found themselves on the sidewalk of the empty street. Taking a deep breath before things turn to the same tumult you know well by know."
                     n "This time you manage to push [persistent.date] aside right before the bus barrels towards her. Besides a bruised arm [date_sub] [conj('date', 'is', 'are')] unharmed."
                     n "You quickly help [date_sub] back up before you continue running to escape your fate."
-                    
+
                     if persistent.fleeingDeaths_counter_knowledge == 1:
-                         
+
                          n "Mere moments after the bus you saved [date_sub] from a truck tumbles towards the two of you."
                          n "You curse at the sky, trying to reach whoever just now caused her to die."
                          $ persistent.fleeingDeaths_counter_knowledge += 1
-                         menu: 
+                         menu:
                               "I retry.":
                                    jump explanation_noTimeToExplain
 
@@ -4560,7 +5092,7 @@ label explanation_noTimeToExplain:
                          n "Weren't you planning on filling up your car after the date? Right then the car abruptly stops, not budging anymore no matter how hard you try to persuade it."
                          n "The stampede passed by around and over your car. In theory this should be fine, in practice there were also elephants among them."
                          $ persistent.fleeingDeaths_counter_knowledge += 1
-                         menu: 
+                         menu:
                               "Sigh, retry.":
                                    jump explanation_noTimeToExplain
 
@@ -4580,7 +5112,7 @@ label explanation_noTimeToExplain:
                               n "Another car, trying to escape the commotion, crashes right against yours."
                               n "Even without checking it's clear [persistent.date] did not make it."
                               $ persistent.fleeingDeaths_counter_knowledge += 1
-                              menu: 
+                              menu:
                                    "Retry, this could be it!":
                                         jump explanation_noTimeToExplain
 
@@ -4591,7 +5123,7 @@ label explanation_noTimeToExplain:
                               if persistent.fleeingDeaths_counter_knowledge == 6:
                                    n "However, an onslaught of unidentifiable buttons, levers and contraptions await you."
                                    n "It seems the controls will take some time to learn before you'll be able to get out of here."
-                                   menu: 
+                                   menu:
                                         "I'll retry untill I get it right!":
                                              n "After more than a hundred attempts you manage to take of without instantly plummeting to your death."
                                              $ persistent.fleeingDeaths_counter_knowledge += 1
@@ -4599,7 +5131,7 @@ label explanation_noTimeToExplain:
 
                               if persistent.fleeingDeaths_counter_knowledge > 6:
                                    n "Upon lifting off into space the sun absorbs the earth, seemingly atleast a milion years too early. Things are really getting out of hand aren't they?"
-                         
+
                               if persistent.fleeingDeaths_counter_knowledge == 7:
                                    n "Suddenly a speeding ufo smashes into yours. The ship analysis informs you the driver was drunk."
                                    n "It seems that even in space there are drunk drivers."
@@ -4610,14 +5142,14 @@ label explanation_noTimeToExplain:
                               if persistent.fleeingDeaths_counter_knowledge == 8:
                                    n "Things blend together even more. Wheter or not you even progress remains to be seen."
                                    n "Death by colliding stars."
-                                   
+
                                    $ persistent.fleeingDeaths_counter_knowledge += 1
                                    menu:
                                         "Retry.":
                                              jump explanation_noTimeToExplain
                               if persistent.fleeingDeaths_counter_knowledge == 9:
                                    n "Death by a storm of asteroïds."
-                                   
+
                                    $ persistent.fleeingDeaths_counter_knowledge += 1
                                    menu:
                                         "Retry.":
@@ -4625,16 +5157,16 @@ label explanation_noTimeToExplain:
                               if persistent.fleeingDeaths_counter_knowledge == 10:
                                    n "Death by crashlanding on a planet."
                                    $ persistent.fleeingDeaths_counter_knowledge += 1
-                                   menu: 
+                                   menu:
                                         "Retry.":
                                              jump explanation_noTimeToExplain
-                         
+
                               if persistent.fleeingDeaths_counter_knowledge > 10:
                                    jump explanation_noTimeToExplain_ufoTalk
           else:
                jump explanation_noTimeToExplain_hitByCar
      else:
-         
+
           label explanation_noTimeToExplain_hitByCar:
                if burger == True:
                     $ resname = "burger restaurant"
@@ -4687,7 +5219,7 @@ label explanation_noTimeToExplain_ufoTalk:
                               l "Or are you really in a timeloop?"
                          else:
                               l "Or are you really a psychic?"
-                         
+
                          menu:
                               "Actually neither. You are a character in a game, I am the player and need to keep you safe.":
                                    l "{size=*0.5}I'm a character in a game? Yes! None of this is real, that must be the truth.{/size}"
@@ -4707,29 +5239,29 @@ label explanation_noTimeToExplain_ufoTalk:
                                                   "Probably the beach.":
                                                        $ persistent.favouriteFirstDate = "beach"
                                                        jump ufo_talk_favouriteFirstDate
-          
+
                                                   "Probably the burger restaurant.":
                                                        $ persistent.favouriteFirstDate = "burger"
                                                        jump ufo_talk_favouriteFirstDate
-          
+
                                                   "Probably the cafe.":
                                                        $ persistent.favouriteFirstDate = "cafe"
                                                        jump ufo_talk_favouriteFirstDate
-          
+
                                                   "Probably the Chinese restaurant.":
                                                        $ persistent.favouriteFirstDate = "chinese"
                                                        jump ufo_talk_favouriteFirstDate
-          
+
                                                   "Probably the Kokiri forest.":
                                                        $ persistent.favouriteFirstDate = "kokiri"
                                                        jump ufo_talk_favouriteFirstDate
-     
+
                     "*Stay silent*" if persistent.ufoCrash_knowledge:
                          n "You can't bare talking to [date_sub]. Not after knowing what is to come."
                          n "[persistent.date] is too shocked [date_ref] to break the silence. Maybe it's better that way?"
                          n "Hopefully it will make the next part less hard."
                          jump ufo_alert
-     
+
 label ufo_talk_favouriteFirstDate:
      if persistent.favouriteFirstDate == "beach":
           l "Great minds think alike, I also absolutely love the beach!"
@@ -4766,9 +5298,9 @@ label ufo_talk_favouriteFirstDate:
           if love_meter >=2 :
                n "[date_sub!c] [conj('date', 'thinks', 'think')] to [date_pred] for a brief moment."
                l "But then again, if I have to share it with anyone, I'm happy it got to be you."
-          l "Was there anything we did there close to your heart [persistent.name]?"
-          
-     
+          l "Was there anything we did there close to your heart [persistent.name]?" #TODO: Probably rewrite this line
+
+
      $ player_input("My favourite moment was...")
      l "That sounds really lovely [persistent.name]!"
      $ player_input("")
@@ -4798,1199 +5330,10 @@ label ufo_talk_favouriteFirstDate:
      ship "Brace yourself."
      ship "Brace yourself."
      ship "{size=*0.5}All hope is lost.{/size}"
+     #TODO: Convert this one aswell?
      ship "Brace yourse-"
      jump ufo_crash
 
-label ufo_crash:
-     $ persistent.ufoCrash_knowledge = True
-     n "For the longest while there was nothing. Nothing except darkness."
-     n "Then, for a very brief moment, you were. Before that soon too came to pass."
-     n "Now, there is yet once again darkness for all of eternity."
-     n "No. That can't be right, can it? The darkness will come ofcourse, but this is not that."
-     n "It seems you were just knocked out from the aftermath of...whatever happened with on the ufo."
-     n "You might have risen from the dark slumber but your eyelids are still shut close, wanting noting but to sleep."
-     n "As you fight them you consider just losing on purpose, nothing makes sense anymore."
-     n "This was probably caused by the entire universe collapsing in on you. On you and on..."
-     n "On [persistent.date]- The thought of [persistent.date] snaps you out of your confused state in an instant."
-     n "You force your eyes open and with all the willpower you can gather bite through the pain as you crawl back up."
-     n "Desperately searching for [date_obj] all you can find is bright white emptiness."
-     n "The very emptiness her death always leaves you with."
-     
-     n "Bright white emptiness and a floating trail of gigantic polaroids. The white borders of the polarioid were seemingly melting over in the emptiness."
-     n "It turns out you are standing on one of those giant polarioids, the picture shows your messy room. Hang on, how is that possible? How is any of this possible?"
-     n "Perhaps to feed the curiosity, perhaps because it's the only way forwards, but you decide to follow the trail."
-     $ polaroidzone_picture = 0
-     jump ufo_crash_polaroids
- 
-label ufo_crash_polaroids:
-     #TODO: Add some small descriptions of each picture you jump on Rewrite this part some other time well enough
-     #Reality is glitching so that you won't have to draw every picture.
-     #Picture ideas, if you did bad things have those too
-     #TODO: Add a way to add moonwoman as a secret sidepath here somehow, when enountered the neya man in the broken ending you can also use the memory crystal he gave you to create another door opposite to the moonwoman's door. Since she is seeing someone for who they truly are and he is essentially ignoring parts of a paerson
-     if polaroidzone_picture == 1:
-          n "Bracing yourself for a moment you run as fast as you can before taking a leap of faith, landing right on the middle of the next polaroid."
-          #This will showcase a picture of your first date ever "your face still looked like you were all taking it in for the first time"
-          if persistent.firstLocation == "burger":
-               "Filler"
-          elif persistent.firstLocation == "cafe":
-               "Filler"
-          elif persistent.firstLocation == "chinese":
-               "Filler"
-          else:
-               "Error, no first location found."
-     
-     elif polaroidzone_picture == 2:
-          n "Knowing you can't stop now all you can do is take the next leap."
-     elif polaroidzone_picture == 3:
-          n "For all these jumps so far it doesn't seem like you're making much progress."
-          #A picture here maybe where it didn't seem like you were making a lot of progress to mirror the feeling now?
-     elif polaroidzone_picture == 4:
-          n "However, you beging to notice something of in the distance, at the end of the trail."
-     elif polaroidzone_picture == 5:
-          n "That \"something\" seems to somewhat resemble a human, although from this distance it could just be your brain playing tricks on you."
-     elif polaroidzone_picture == 6:
-          n "The strenght in your legs faltered for a moment, you barely manage to grab the edge of the polaroid to save yourself from falling to your death."
-          n "Praying for your arms to still have some remaining strength you slowly pull yourself up."
-          n "Catching your breath after performing such a feat you once again catch a glimpse of the mysterious figure."
-          n "It indeed seems to be a human, wearing a grey hoodie."
-          #The picture here where Lilith pulls you back up from the hill maybe? And if you don't have that a backup.
-     elif polaroidzone_picture == 7:
-          n "Your legs growing more and more sore, luckily you are even closer than before. "
-          n "The figure has their back turned to you. You can't help but wonder what brought them here. Are they like you?"
-     elif polaroidzone_picture == 8:
-          #If the player has seen the neverending, always show that one here (since it is the eighth picture, infinity), otherwise show a regular ending here.
-          n "Only one more picture between the two of you, you ignore your legs screaming for help a third time and jump."
-     elif polaroidzone_picture == 9:
-          n "This is it, the next jump is the final one. You'll finally reach the mysterious figure"
-     elif polaroidzone_picture == 10:
-          jump ufo_crash_polaroids_James
- 
-     menu:
-          "*Jump to the next picture*":
-               $ polaroidzone_picture += 1
-               jump ufo_crash_polaroids
-
-label ufo_crash_polaroids_James:
-     n "Upon finally reaching the figure they slowly turn to face you before you can even do or say anything."
-     n "They seem to be a teenager, their grey hoodie being slightly ripped open right in the middle, revealing their ribcage."
-     j "Welcome [persistent.name]. I was expecting you."
-     j "This place must be quite strange for you, let's move something more... familiar."
-     j "You and the teen are now standing in your bedroom, where all fo this started. Where it has started so many times after it ended."
-     j "Don't be fooled, this room was destroyed alongside everything else when the universe collapsed, it's merely an illusion."
-     j "I just it might be easier on the eyes to talk here, and we need to talk, about-about all of this."
-     j "I assume you already know who I am?"
-     menu:
-          "You must be [persistent.date_ghost], right? [persistent.date] told me about you.":
-               $ persistent.met_james = True
-               j "There it is, I thought [date_sub] would sooner than later."
-               j "Getting this far without having heard of me would be pretty hard."
-               j "[date_sub!c] still [conj('date', 'carries', 'carry')] the weight of my loss with [date_obj]."
-               j "Which is fully understandable, even though I wish [date_sub] and the rest of our family could finally be free."
-               j "Then again, I could have moved on years ago yet still didn't. So I guess we're all in the same boat."
-               n "It's quiet for a moment, you hear nothing except a low droning sound."
-               j "[persistent.date_ghost] gives you a curious look, it feels somehow slightly unsettling."
-               j "How do you feel about [persistent.date], [persistent.name]?"
-               n "Not expecting the question you are taken aback for a second."
-               menu:
-                    "I really love [date_obj].":
-                         $ loveher = True
-                         $ persistent.jamestalk_iloveher_knowledge = True
-                         n "[persistent.date_ghost] lets out a big sigh of what could very well be relief."
-                         j "If that's the case then this talk might be easier than anticipated."
-                         j "You have seen [persistent.date] die about [persistent.lildeaths] times, right?"
-                         n "You nod, wishing you could unsee every single one of them."
-                         j "So you're trying to save [date_obj] and that is what brought you here for example?"
-                         n "You nod."
-                         if persistent.lilithAliveAndRetriedCounter >= 1:
-                              j "I see. However, you came back after [date_sub] didn't die, why?"
-                              jump jamesChat_whyDidYouReturn
-                         else:
-                              j "That's what I was hoping to hear, I can't thank you enough for all of this [persistent.name]."
-                              j "I'm just worried what will happen when [date_sub] [conj('date', 'is', 'are')] saved."
-                              j "Those outcomes might be less than... statisfying for you."
-                              j "If [date_sub] [conj('date', 'lives', 'live')] the two of you pretty much never end up together."
-                              j "...Isn't that why you started playing this game in the first place? To find an ending where the two of you live happily ever after?"
-                              j "Well, what happens if you won't find an ending like that? If every ending even resembling something like that feels... off."
-                              j "I fear you might drive yourself mad searching something that could only every exist in your mind."
-                              j "Can you promise me that if you save [date_obj], you won't come back again?"
-                              j "That you won't put [date_obj] through any more death and stress than is truly necessary?"
-                              call jamesChat_promiseToStop from _call_jamesChat_promiseToStop
-   
-                    "I really like [date_obj].":
-                         $ likeher = True
-                         j "Let me ask you something. If you like [date_obj], are you doing this for [date_pos] sake?"
-                         n "The question catches you off guard, and you hesitate."
-                         j "Liking someone means wanting the best for them, right? It means doing anything to make them happy, even if it means stepping away."
-                         j "Yet here you are, putting [date_obj] through pain, stress, and countless deaths."
-                         j "So let me ask you again, is this really about [date_obj]? Or is it about you?"
-                         n "You feel a pang of guilt as [persistent.date_ghost]' words cut through your thoughts."
-                         j "I'm not saying this to make you feel bad, [persistent.name]. I just want you to give it some thought."
-                         j "If you can't see this through for the right reasons, then maybe you shouldn't see it through at all."
-                         j "Otherwise you risk hurting both parties, even if it started out with good intentions."
-                         j "Intentions can shift overtime. Even if they never do, good intentions can also lead to hurt occasionally."
-                         j "Still, don't take this as me telling you things are pointless."
-                         j "Everything can lead to hurt or harm in some way. If we should never do anything that has a chance of leading to hurt then we wouldn't be doing anything at all."
-                         j "Then we would never discover the beauty that our actions can sometimes lead to. Still, it is important to be mindful."
-                         j "It is a bit like driving a car. A very handy tool to get us to so many wonderful destinations."
-                         j "However it's also essentially a weapon. We shouldn't not use it, but we should be thoughtful about how we use it."
-                         j "So please try giving it some thought, alright [persistent.name]? In time that might come in handy..."
-                         $ persistent.jamestalk_ilikeher_knowledge = True
-                         
-                    "I don't really care either way, [date_sub] [conj('date', 'is', 'are')] just a game character.":
-                         $ justgame = True
-                         j "Just as I thought, this will be pretty hard..."
-                         j "This might be just a game to you but for us it's our world."
-                         j "However, despite the game seemingly resetting, your actions still have consequences."
-                         j "Regardless of the resets you managed to come here, to have the entire universe collapse in on itself."
-                         j "Even if you start over each time, every ending you saw has happened. Every action you took has been done."
-                         j "I imagine it might not always seem that way to you. Separating yourself from worlds where things go wrong doesn't make them less real than the one where things go your way."
-                         j "Those abandoned worlds are still out there, [persistent.name]. I know because I watch over them, just like every other world this game contains."
-                         j "This place is the weakest link to every world, a sort of dying breath of those worlds. Here it is possible for souls to linger instead of crossing over into the Void."
-                         j "There is only one Void but there are many versions of this place. So the Void links every world together, since we can observe the Void we can observe them as well."
-                         j "I have seen many more worlds than you have crossed."
-                         j "I have seen many other crossers, I have even talked to some of them before."
-                         j "I have changed some of their minds, made them see this game as more than just a game."
-                         j "Even so, I also failed plenty of times. Now here we are, going through the motions once again, as I will many more."
-                         j "Honestly, at some points it all seems rather pointless. You are stuck in a loop, right?"
-                         j "Trying to break free, being able to move on to the next day. For me even if your loop breaks, I'm still caught in the loops of so many others."
-                         j "I never get the luxury of dreaming what will happen when I get out of the loop, this place is my loop."
-                         j "The only way to break my own personal loop is the Void but I'm not ready for that yet. I need to know that [persistent.date] is happy and safe."
-                         if persistent.lilithAliveAndRetriedCounter >= 1:
-                              j "For a brief moment I thought you felt the same way [persistent.name] but if that was truly the case, then why did you retry even after [date_sub] [conj('date', 'was', 'were')] save?"
-                              $ persistent.jamestalk_justgame_knowledge = True
-                              jump jamesChat_whyDidYouReturn
-                         else: 
-                              j "If this truly is just a game to you then you aren't as chained to it as I am."
-                              j "Which means you have a better shot at breaking your loop. You can walk away from the screen."
-                              j "At some point you will do so. A true end if you ask me, no? All stories truly end when the audience moves on."
-                              j "In a way the story's original end is just a prelude to that."
-                              j "Do not be mistaken [persistent.name], this story has quite a lot of endings but I doubt it has the one you're highly likely seeking."
-                              menu:
-                                   "What do you meean with stories truly ending when the audience moves on?":
-                                        j "It's really simple when it comes down to it."
-                                        j "Think of pretty much every story ever, wheter it's a book, a film, a game, a song or something else."
-                                        j "No matter how the ending to that story is written, no matter if they live happily ever after or not, there is always the moment they stop being observed, seen, interacted with."
-                                        j "It is the Universal End. That way every story ends the same, with you starting another."
-                                        menu:
-                                             "So does that mean that's the only ending which truly matters?":
-                                                  j "However did you get to that conclusion?"
-                                                  j "Does the ending to a play devalue everything that came before?"
-                                                  j "No? Then why would the end after that ending make it any lesser?"
-                                                  j "All things come to an end, even endings themselves, but that doesn't detract from the journey they brought us on."
-
-                                   "What ending do you think I seek?":
-                                        j "Isn't it obvious [persistent.name]? You want {b}the{/b} ending. The good ending."
-                                        menu:
-                                             "The ending where [date_sub] [conj('date', 'survives', 'survive')]?":
-                                                  j "I see... so you still think that this is what you want?"
-                                                  j "Or maybe it's what you want me to believe?"
-                                                  j "I find it very hard to believe you reached me without ever stumbling upon an ending where [date_sub] [conj('date', 'lives', 'live')]."
-                                                  j "The chances of that are just abysmal. However, for now all I can do is take you on your word."
-                                                  j "...Can you promise me that if you find an ending where [date_sub] [conj('date', 'is', 'are')] safe, you won't come back again?"
-                                                  call jamesChat_promiseToStop from _call_jamesChat_promiseToStop_1
-
-                                             "What ending would that be?":
-                                                  j "Isn't it clear? The typical one."
-                                                  j "Where the day is saved and the two of you live happily ever after."
-                                                  j "Because it isn't the ending where she merely lives you seek, is it?"
-                                                  menu:
-                                                       "It is.":
-                                                            j "Really? So you mean to tell me you came all this way without finding any way at all to keep her safe?"
-                                                            j "That sounds very unlikely... Still, right now all I can do is take your word for it."
-                                                            j "Do you promise that if you do find such an ending you will stop playing the game?"
-                                                            call jamesChat_promiseToStop from _call_jamesChat_promiseToStop_2
-                                                            
-                                                       "It isn't.":
-                                                            j "There you go. I'm actually oddly relieved you didn't try to lie."
-                                                            j "After all, the signs are all right there, aren't they? Not like I can do much about it, not yet anyway."
-                                                            j "All I can say is that the ending you seek does not exist. That even if it did it wouldn't be statisfying."
-                                                            j "I could try to convince you to stop playing this game, to stop searching. However I don't think that would work."
-                                                            j "That is why all I'll ask is that you atleast try to treat [persistent.date] nicely."
-                                                            j "[date_sub!c] [conj('date', 'deserves', 'deserve')] someone atleast somewhat kind with all [date_sub] [conj('date', 'is', 'are')] going through."
-                                                            j "...Heh, is that stupid of me to ask? I guess only time will tell. For now I'll just send you back since this conversation has taken all of my energy."
-                                                            jump game_start
-menu jamesChat_promiseToStop:
-     "I promise [persistent.date_ghost].":
-          j "Thank you, [persistent.name]. Even if words are cheap, I hope you'll translate them into actions when it matters."
-          j "I’ve been here long enough to know how rare that promise is. And how even rarer it is to see it kept."
-          if loveher == True:
-               n "[persistent.date_ghost] looks away for a moment, [ghost_pos] expression softening."
-               j "All I want is for [date_obj] to be safe and happy. If you can give [date_obj] that, then maybe my time here won’t have been in vain."
-               n "The atmosphere feels heavy as [persistent.date_ghost] looks back at you, [ghost_pos] eyes filled with both hope and uncertainty."
-               j "Just remember, if you truly care about [date_obj], the best thing is to let [date_obj] go when the time comes."
-               j "[date_sub!c] [conj('date', 'has', 'have')] been through enough, don't force [date_obj] to go through even more."
-          else:
-               j "Still, perhaps you are different? Maybe the key lies in your detachment to [date_obj]?"
-               j "Surely it will be easier to let [date_obj] go once you feel like you reached your goal?"
-               j "...If your goal truly is to keep [date_obj] safe then that's all I care about."
-               j "In fact, I'll even give you a way to do just that! Next time, try to cancel your date on the phone."
-               j "That should keep [date_obj] safe and make you achieve your goal, right?... I suppose only time will tell."
-               return
-          
-     "I'll try, but I can't promise anything.":
-          j "I know. I suppose for a moment I wanted to be comforted by an empty promise."
-          j "Truthfully, that very promise was broken many times by others like you."
-          n "[persistent.date_ghost] waves with [ghost_pos] hand towards the bubbles containing many other worlds inside, hundreds flashing for a second."
-          j "In all of those worlds, that promise was made. In all of them, it was broken all the same."
-          j "So whether or not you promise it, the truth is it doesn't really matter."
-          j "I just hope that you are different, that you'll know when to let go."
-          return
-
-label jamesChat_whyDidYouReturn:
-     menu:
-          "I wanted to find an ending where we could be together and where [date_sub] would be alive.":
-               if justgame == True:
-                    j "...That doesn't exactly surprise me."
-                    j "You take whatever you want to mold it whichever way you please."
-                    j "Don't you think it's unfair to [persistent.date]? Don't you think [date_sub] [conj('date', 'has', 'have')] the right to die only once?"
-                    j "I also don't like to see [date_obj] die but you are just reopening the wound repeatedly."
-                    j "Can't you just break the cycle? Can't you just stop playing this game? You won't find what you're searching here."
-                    j "Each retry transports you to a parallel instance of the world with the new knowledge."
-                    j "However, the worlds themselves are merely copies, they tend to not vary much."
-                    j "To get more variation, limitless and controlable variation even, you would need to not be bound to {b}them{/b} anymore."
-                    jump jamesChat_whyDidYouReturn_toBeTogether_choices
- 
-               elif loveher == True:
-                    j "..."
-                    j "Oh [persistent.name], love is not about always being together. It's about having the person you love's best interest at heart, even if it's hard."
-                  
-                    $ fritfood = 0
-                    $ changeableWord == "Like"
-                    if persistent.ending_breakup == True:
-                         $ fritfood += 1 
-                         j "[changeableWord] not going on your date. That way [persistent.date] met Ron and they were happy together, even having kids together."
-
-                         if fritfood >= 1:
-                              $ changeableWord == "Or"
-
-                    if persistent.ending_abigailDistraction == True:
-                         $ fritfood += 1
-                         j "[changeableWord] letting [persistent.date_sis_nickname] distract [date_obj] so [date_sub] would be safe."
-                         if fritfood >= 1:
-                              $ changeableWord == "Or"
-
-                    if persistent.ending_badDate == True:
-                         $ fritfood += 1
-                         j "[changeableWord] when [date_sub] had a bad date with you but [date_sub] survived because you made it safe for [date_obj] to leave."
-                         if fritfood >= 1:
-                              $ changeableWord == "Or"
-
-                    if persistent.times_phone_declined > 0:
-                         $ fritfood += 1
-                         j "[changeableWord] when you didn't pick up the phone at all, ensuring [date_pos] safety."
-                         if fritfood >= 1:
-                              $ changeableWord == "Or"
-
-                    if persistent.lilithAliveAndRetriedCounter > 0:
-                         j "When things were finally looking up for [date_obj], you didn't have to retry."
-                         j "You didn't have to make her relive all of the pain after you were specifically told that [date_sub] [conj('date', 'was', 'were')] safe."
-                         j "You see, you do not undo your actions each time you retry, each time you save [persistent.date] once more or don't."
-                         j "If only it was that simple, then [date_sub] would only have died once just now."
-                         j "Every time you retry you get transported to a parallel instance of this world, keeping your knowledge."
-                         j "You can however only do so much in those parallel versions of the world as they are copies, they don't tend to vary much."
-                         j "To get more variation, limitless and controlable variation even, you would need to not be bound to {b}them{/b} anymore."
-                         jump jamesChat_whyDidYouReturn_toBeTogether_choices
-   
-               elif likeher == True:
-                    j "I see... For who specifically would you want to reach such an ending?"
-                    menu:
-                         "For the both of us of course.":
-                              $ persistent.polaroid_reachEndingMotive = "us"
-                              
-                              
-                         "For myself.":
-                              $ persistent.polaroid_reachEndingMotive = "me"
-                              
-                         "For [date_obj].":
-                              $ persistent.polaroid_reachEndingMotive = "her"
-                              
-
-                    $ fritfood = 0
-                    if persistent.kokiri_reachEndingForMe:
-                         $ fritfood += 1
-                    if persistent.kokiri_reachEndingForUs:
-                         $ fritfood += 1
-                    if persistent.kokiri_reachEndingForYou:
-                         $ fritfood += 1
-
-                    if persistent.kokiri_reachEndingRecent == persistent.polaroid_reachEndingMotive:
-                         if fritfood == 1:
-                              j "...That seems to be true, you told [persistent.date_nickname] the same thing in the kokiri forest."
-                         elif fritfood == 2:
-                              j "Last time you said the same thing to [persistent.date_nickname], but originally you said something else, didn't you?"
-                              if persistent.kokiri_reachEndingRecent != "me":
-                                   n "[persistent.date_ghost] seems to notice a certain look on your face and is quick to react."
-                                   j "Don't worry about that. Changing your mind is perfectly normal, if anything I'm glad that you did and seem to be sticking with your choice."
-                              else:
-                                   j "I wonder what made you change your mind... you were so close to understanding and then just... went the other way?"
-
-                         elif fritfood == 3:
-                              j "Are you sure? You've answered that question every possible way when [persistent.date_nickname] asked you."
-                              j "Although it seems you are sticking with your last choice."
-                              if persistent.kokiri_reachEndingRecent == "me":
-                                   j "Although remember, it's never too late to still change your choice."
-                                   j "You've done so plenty of times, so you can still go back to the better... uhm I mean previous ones."         
-                    else:
-                         j "Are you lying to me? That is not what you told [date_obj] the last time [date_sub] asked you, is it?"
-                         if fritfood == 1:
-                              j "Or did you just change your mind?"
-                         else: 
-                              j "Or did you change your mind again?"
-                              if fritfood == 3: 
-                                   j "You seem to be quite indecisive, don't you?"
-                                   j "Or maybe you just wanted to see how [date_sub] would react based on your answers?"
-                         if persistent.kokiri_reachEndingRecent != "me":
-                              j "There's always the possibility that you're lying right now but [date_sub] can uses all the comfort [date_sub] can get. So I'll believe you, for [date_pos] sake."   
-                    
-                    if persistent.polaroid_reachEndingMotive == "me":
-                         j "So regardless of wheter or not you like [date_obj] you still are just doing this for yourself?"
-                         j "I have to say that's rather dissapointing, I was not expecting it."
-                         j "However I can't blame you, I suppose even if you like [date_obj] as a character, [date_sub] still [conj('date', 'is', 'are')] just that to you [conj('date', 'is', 'are')]n't [date_sub]? A character in a game."
-                         j "One you can just subject to death after death without guilt to find the perfect little ending for yourself."
-                         j "I understand, but that doesn't make me any less dissapointed [persistent.name]."
-                         j "I really thought you understood for a moment, understood [date_pos] life is in your hands."
-                         j "I guess to you it doesn't matter much, does it? Because you can just distance yourself from the consequences of your actions and act as if none of it happened."
-                         j "You can just pretend what you want will be worth all the suffering it brings to a character you specifically said you liked."
-                         j "I wonder, would you do the same thing in the real world if you thought there were no consequences for you actions?"
-                         j "If you could distance yourself far enough from those consequences atleast? Would you also hurt the people you like in that case?"
-                         j "Is all that holds you back the distinction of what is real and what isn't? The idea that the consequences can't reach you?"
-                         j "This is real to us [persistent.name], isnt that enough for you?"
-                         j "I'm begging you, if you even remotely like [date_obj], please stop hurting [date_obj]."
-                         j "It's not worth it, what you are looking for is unattainable here."
-                         j "Can't you see? You've gone through all of this and the game still hasn't given you what you want. That's because it can't."
-
-                    elif persistent.polaroid_reachEndingMotive == "us":
-                         j "I see. Are you sure about that?"
-                         j "Do you think you are doing this as much for [date_obj] as for yourself?"
-                         if persistent.lilithAliveAndRetriedCounter > 0:
-                              j "You've already kept [date_obj] safe, didn't you? Even then, you still came back."
-                              j "Isn't [date_pos] safety what's in [date_pos] best interest?"
-                              j "Isn't [date_pos] safety what's in your best interest?"
-                              label jamesTalk_motiveForUs_choices:
-                                   j "Or do you think this cycle of death is worth it to [date_obj] if [date_sub] somehow [conj('date', 'ends', 'end')] up with you by the end of it?"
-                                   menu:
-                                        "Maybe [date_sub] [conj('date', 'feels', 'feel')] that way, who are you to decide it isn't worth it?":
-                                             j "You're very right [persistent.name]. I can't just speak for [date_obj]."
-                                             j "Neither can you, right? Have you ever asked [date_obj] how [date_sub] felt about all of this?"
-                                             j "Have you had a genuine conversation about it with [date_obj]?"
-                                             j "Because if you are truly doing this for the both of you then [date_sub] [conj('date', 'is', 'are')] a major part of that sum, [conj('date', 'is', 'are')] [date_sub]?"
-                                             j "Isn't it pretty important to know how [date_sub] [conj('date', 'feels', 'feel')] about the important things?"
-
-                                        "[date_sub!c] seemed to be okay with it so far, [date_sub] [conj('date', 'has', 'have')]n't asked me to stop.":
-                                             j "...Does [date_sub] know just how many times you've gone through the same song and dance only for [date_obj] to die?"
-                                             if persistent.lilithAliveAndRetriedCounter == 0:
-                                                  j "So far you haven't had any results. You're just throwing more and more of [date_pos] deaths at the problem in the hopes of finding a solution."
-                                             else:
-                                                  j "Even though you already found a way to save [date_obj] you just can't let [date_obj] go yet, can you?"
-                                             j "I wonder how [date_sub] would react to that. [conj('date', 'Is', 'Are')] [date_sub] fully aware of the exact situation the two of you are in?"
-                                             j "Otherwise can you blame [date_obj] for not asking [date_obj] to stop if [date_sub] [conj('date', 'does', 'do')]n't have a full grasp on the situation?"
-                                             j "Even if [date_sub] did, each time [date_sub] [conj('date', 'has', 'have')] to relearn it all over again, never really getting enough time to process it at [date_pos] own pace."
-                                             j "Still, even if [date_sub] [conj('date', 'has', 'have')] then it's generally a good idea to tell [date_obj], since the two of you are supposed to be a team, aren't you?"
-                         else:               
-                              j "After all, have you never considered cancelling your date or just not answering the call?"
-                              j "Do you expect me to believe you have jumped through all these hoops to keep [date_obj] safe while you never considered that?"
-                              jump jamesTalk_motiveForUs_choices
-
-                    elif persistent.polaroid_reachEndingMotive == "her":
-                         j "Do you really believe that [persistent.name]?"
-                         j "[date_sub!c] was fine without you, [conj('date', 'was', 'were')]n't [date_sub]?"
-                         j "Don't get me wrong [persistent.name], [date_sub] [conj('date', 'seems', 'seem')] to like you. Still, [date_sub] [conj('date', 'does', 'do')]n't need to end up with you to be happy."
-                         if persistent.ending_breakup == True:
-                              j "You have seen that yourself, haven't you?"
-                         j "My fear is that you might need [date_obj] to be happy."
-                         j "Is that why you're searching an ending where the both of you end up with eachother?"
-                         j "I understand that it can be very hard to let go, precisely because I'm in, the same boat."
-                         j "That's precisely why it is important to truly think this through, before everything capsizes."
-                         j "Do you think subjecting [date_obj] to death after death will be worth it in the end?"
-                         j "There are better ways to achieve your goal. I sadly can't just tell you, since that isn't allowed by Him."
-                         j "Please trust me however, you won't find the ending you seek by just going through every path in this game."
-                         j "Every road you walk with [date_obj] just leads to death."
-                         
-          "I wanted to see the other endings.":
-               j "I see... I'll spare your time then, there are no endings here that I am aware of."
-               j "In all this time I've spent here I've never seen one."
-               menu:
-                    "I don't believe you.":
-                         if justgame == True:
-                              j "... Do you think I'm defending [persistent.date] by lying to you??"
-                              j "{swap=Maybe I am.@Maybe I am not.@1 @1}Maybe I am.{/swap}" #SWAP text effect example
-                              j "In the first case I am desperate enough to lie to your face and in the other there truly isn't another ending here."
-                              j "In both options it'd be wiser to reconsider before you walk a path you'd regret, right?"
-                              j "You might not have felt many consequences for your actions yet, but let me assure you. There is no such thing as no consequences..."
-                              if (persistent.major_love_offence_counter + persistent.minor_love_offence_counter) > (5 + persistent.major_love_comfort_counter + persistent.minor_love_comfort_counter):    
-                                   j "If you keep treating [persistent.date_nickname] badly I might need to teach you that lesson."
-                                   n "[persistent.date_ghost] gives you a bonechilling look that makes you think you wouldn't like being educated by [ghost_obj]. At all."
-                              else:
-                                   j "Let's hope for the both of us that you consider your actions well enough to experience the fewest possible consequences."
-                                   j "After all, ignorance is bliss isn't it [persistent.name]?"
-                                   n "[ghost_sub!c] spoke those last words with some noticeable disdain. You are not entirely sure why."
-                              j "My energy is running low from this talk, so I'll have to take some rest. In the meantime I'll send you back."
-                              j "Goodbye [persistent.name]. Do not come back here."
-                              jump Game_start2
-    
-                         else:
-                              j "Oh [persistent.name], why don't you trust me? We both care for [persistent.date] right? So rest assured I only want the best for [date_obj]."
-                              menu:
-                                   "How do you know what is the best for [date_obj]?":
-                                        j "Look, can we not do this? You have seen endings where [date_sub] lived, and yet you came back."
-                                        j "Maybe I don't have the right to decide what's best for [date_obj], but what gives you the right to?"
-                                        if (persistent.major_love_offence_counter + persistent.minor_love_offence_counter) > (5 + persistent.major_love_comfort_counter + persistent.minor_love_comfort_counter):    
-                                             j "Especially if you treat [date_obj] badly when on your date with [date_obj], what is the point of that?"
-                                             j "Did you retry after [date_obj] good endings just so you could torment [date_obj] more?"
-                                             j "Are you just saying you are looking for other endings as an excuse? Do you even truly want this to end?"
-                                             j "Or are you always going to be searching for one more ending, no matter what you find?"
-                                             j "Well [persistent.name], let these be my last words for now, your search will be unfulfilling and meaningless, no matter what you find."
-                                             j "Because it will never be enough for you."
-                                             j "I guess that's a fitting curse though, so I'll let you go on your merry way back."
-                                             jump Game_start2
-                                             
-                                        else:
-                                             j "Your intentions seem pure though, albeit quite naive."
-                                             j "At the very least I guess it could have been worse. [date_sub!c] can die with someone [date_sub] [conj('date', 'trusts', 'trust')] now."
-                                             j "Although I would prefer if you didn't have to keep looping. You are playing a game with rules you can't win."
-                                             j "Attempting to over and over again is only going to create more death, to slowly hollow out any reason you had for trying again in the first place."
-                                             j "I like you well enough, so I'll tell you a secret I picked up from watching over all these different worlds."
-                                             j "{i}What do you do when you don't like the way a story goes?{/i}"
-                                             j "That's the most I can say I'm afraid, I'm not really allowed to spell it out too much."
-                                             j "Now I'm going to have to send you back, just talking to you like this costs me a lot of energy."
-                                             j "Goodbye [persistent.name], I hope my tip will help you out."
-                                             jump Game_start2
-
-
-                                   "I guess we're indeed on the same page. I'll take your word on there being no other endings here.":
-                                        j "Thank you [persistent.name], that means a lot to me."
-                                        j "Besides, I think you have already found the best endings you possibly could find, even if you may not know it yet."
-                                       
-                                        $ persistent.ringRiddle_knowledge = True
-                                        j "{i}After all, how many ends does a ring have?{/i}"
-                                        menu:
-                                             "None, there is no begining and there is no end.":
-                                                  jump jamesChat_whyDidYouReturn_ringResponse
-
-                                             "One, right where it loops back to the begining.":
-                                                  jump jamesChat_whyDidYouReturn_ringResponse
-
-                                             "An infinite amount of them. It just depends how you look at the ring.":
-                                                  jump jamesChat_whyDidYouReturn_ringResponse
-
-                                        #Write some more text here.
-
-                    
-                    "Thank you for telling me. I just had to be sure, this seems like the perfect place to hide things.":
-                         j "I can see why you would think that [persistent.name], afterall this is a sort of stowaway for wayward souls but here we all absolutely fear endings."
-                         j "Although I suppose that it depends on what you see as endings."
-                         j "The thing about a loop is that we can sometimes be tricked into thinking there are no endings, because it never ends."
-                         j "Yet in a way you encountered many endings you wouldn't necesarilly consider endings, didn't you?"
-                         j "Because I like you I'll clue you into something, {i}those endings I'm talking about you won't be able to find here.{/i}"
-                         j "Best of luck [persistent.name]."
-
-          "You can't just bombard me with so much info and then just move on like I should understand, can you please atleast explain something clearly?" if not persistent.jamesUnclearAnswered:
-               j "I see... I suppose that's indeed a bit too much info for you to handle."
-               j "I'll let you ask me one question if you answer mine afterwards."
-               menu:
-                    "How do my actions have consequences?":
-                         j "It really is a matter of multiple layers."
-                         j "Firstly, the worlds you abandon to try again in another keep going."
-                         j "The loss, the destruction. All of that doesn't just cease the moment you turn your back to it."
-                         j "If it did, I wouldn't remember them, would I... However, that might not matter to you."
-                         j "Maybe something more personal? Imagine for a second the world would truly reset. You don't exist in that world, do you?"
-                         j "You turn back the clock but you can't do the same to yourself."
-                         j "You can say it doesn't matter. Maybe it really doesn't, but your memories are still proof of your actions."
-                         if persistent.nightmareCounter > 0:
-                              j "Surely you've felt those memories seep back into the game, haven't you?"
-                              j "The one you wield as a vessel is haunted by them..."
-                              j "For them this is their world afterall. The two blend so well together yet differ so much in that regard."
-                         else:
-                              j "From what I have seen in the other worlds, it's only a matter of time before those memories will seep back into the game."
-                              j "I wonder if then you'll still be able to act as if nothing is wrong?"
-
-                    "I don't understand your explanation about the Void.":
-                         j "Picture the world you interact with as a play."
-                         j "You are an audience member, perhaps even a participating one."
-                         j "This place is what lies behind the curtain of that performance."
-                         j "It is what remains after it all ended and the lights have gone out."
-                         j "The characters enter the dark, ready to be shedded by their actors and to move on to new forms, new plays."
-                         j "Yet sometimes, some characters or ideas linger in the dark. Not ready to move on."
-                         j "They peer into the Void and as they do so they grow aware of others peering in aswell, from their own stage. Yet there is only one Void, only one End. No matter how many different endings exist, it all truly ends by becoming nothing."
-                         j "It is through glimpsing the ghosts glimpsing us that we can peak behind the curtains, to watch other plays being held without us."
-
-                    "What other crossers did you meet?":
-                         j "More like you. Others playing this game."
-                         j "Some in the same circumstances. Some came here to see the next piece of content. Others to converse with me after other crossers told them about me."
-                         j "They keep flocking to worlds with [date_obj] in it like moths to a flame, like a corpse-fly. Retry after retry after retry."
-                         j "The death and destruction it brings not just limited to one crosser like you, but many, many more."
-                         j "Although sometimes I wonder if it's the death and destruction that brings you in instead."
-                         j "I have steered some off that path, yet I failed with many others."
-                         j "I even met some of the pillars of this world. Ones threading the many paths woven by the Creator as a test set out by him."
-                         j "The Creator Himself has also shared a few words with me as he gave me mine."
-
-
-                    "Why do you feel like you are also stuck in a loop?":
-                         j "Here I am linked to every other version of me in their own version of this place."
-                         j "I see what they see. Together we watch over our family in every world."
-                         j "Lately more and more of those worlds have been birthed to house the likes of you."
-                         j "Which means more and more versions of me who all have to watch our sister suffer death after death."
-                         j "We could try to talk you out of it, in fact we sometimes manage to do so."
-                         j "But many other crossers don't even reach us, so we can never convince them. Others don't agree even if they meet us."
-                         j "Besides, even then many new, separate crossers pop up all of the time."
-                         j "Alongside them many more of me and new worlds of suffering and pain to watch over."
-                         j "It never stops. It seemingly never will."
-
-               j "So, I have answered your question, now it is time you answer mine."
-               $ persistent.jamesUnclearAnswered = True
-               j "Why did you come back even after [persistent.date] [conj('date', 'was', 'were')] safe and happy?"
-               jump jamesChat_whyDidYouReturn
-                   
-label jamesChat_whyDidYouReturn_ringResponse:
-     j "I'm afraid I can't give you the answer [persistent.name], He doesn't like that."
-     j "But I did give you the question, perhaps a topic to talk about to [persistent.date] if you would like to discuss it more?"
-     n "[ghost_sub!c] [conj('ghost', 'gives', 'give')] you a slight wink."
-     j "I hope that helps, in any case, I'm going to have to send you back now. I don't have enough energy to keep up this conversation."
-     jump Game_start2
-                                             
-label jamesChat_whyDidYouReturn_toBeTogether_choices:
-     menu:
-          "Who are {i}they{/i}?":
-               j "I doubt you have met the first one, not for long anyway. He is the one that created this world, gave you access to it and made the second one."
-               j "That one you might know actually, the jester that controls the flow and direction of our story."
-               j "He even controls the deaths [persistent.date] suffered. Even still you rely on him to fight him, that might be his biggest joke yet."
-               menu:
-                    "Alright mister purple prose. So the \"{i}they{/i}\" you were talking about are the game developer and the narrator?":
-                         j "Purple prose? I'll try to keep it a bit more straightforward."
-                         j "Yes, they are them. They made you search for an ending that doesn't exist."
-                         j "If you want to find it you'll have to find it in yourself."
-                         j "{i}The only way to win against the house is to become the house.{/i}"
-                         menu:
-                              "... what? That is not more straightforward at all.":
-                                   j "It's no use... If those words come from me they won't impact you that much."
-                                   j "Why don't you ask [persistent.date] to explain them where {i}three{/i} become {i}one{/i}?"
-                                   $ persistent.jamesconversation_becomethegame_knowledge = True 
-
-                              "You mean by telling the story myself instead of relying on the game for it, right?" if persistent.kokiri_makeYourOwnStory_knowledge:
-                                   j "Ah, so you already talked about it with [date_obj]?"
-                                   j "Very good. Yes, that is indeed one way to find something unfindable."
-                                   j "Although I wonder, if you did talk to [date_obj] about this, then why are you back here?"
-                                   j "Why are you still stuck in the grip of this game?"
-                                   menu:
-                                        "I want to keep exploring a little longer, there's still many things I haven't seen yet.":
-                                             if persistent.lilithAliveAndRetriedCounter == 0:
-                                                  $ changeableWord = "death"
-                                             else:
-                                                  $ changeableWord = "death and seperation"
-                                             j "Interesting, even if it all leads to more [changeableWord]?"
-                                             if persistent.lilithAliveAndRetriedCounter == 0:
-                                                  j "Wasn't your goal to keep [date_obj] safe? If that is unattainable here then shouldn't you create a story where it isn't?"
-                                             else:
-                                                  j "After you continued even when [date_sub] [conj('date', 'was', 'were')] safe I thought you wanted to end up with [date_obj] and have [date_obj] live"
-                                                  j "Now you know that you can't do that here, shouldn't you try to create your own story where you can?"
-                                             j "It's funny isn't it? Even things that are less than ideal or even painful can be hard to let go of."
-                                             j "I wonder why sometimes, do we just get so used to the pain and inconvenience we end up in fear of losing it?"
-                                             j "Or are we scared that if we let go the next thing might only be worse?"
-                                             j "Either way, don't hold onto this game for too long, alright? It might make it even harder to move on."
-
-                         j "This talk of ours cost me most of my energy so I'll send you back now. Goodbye [persistent.name]."
-                         jump Game_start2
-
-label LilithOrJames:
-     #TODO: Add the descriptions of james and lilith to the dialogue. Alson unstead of a tunnel, have this be the first time you encounter the Arborist who shows you a tree with two branches one for lilith and one for james. You can pick a branch (the other gets cut off? Or should it still stay accessible)
-     # Normalize so left is always Lilith (date) and right is always James (date_ghost).
-     # If jamesMode is True the names are currently swapped, so un-swap them first.
-     if persistent.jamesMode:
-          python:
-               persistent.date, persistent.date_ghost = persistent.date_ghost, persistent.date
-               persistent.date_nickname, persistent.date_ghost_nickname = persistent.date_ghost_nickname, persistent.date_nickname
-               _pd = _get_pronoun_dict("date")
-               _pgd = _get_pronoun_dict("date_ghost")
-               persistent.date_pronouns = _pd
-               persistent.date_ghost_pronouns = _pgd
-               store.date_sub = persistent.date_pronouns["sub"]
-               store.date_obj = persistent.date_pronouns["obj"]
-               store.date_pos = persistent.date_pronouns["pos"]
-               store.ghost_sub = persistent.date_ghost_pronouns["sub"]
-               store.ghost_obj = persistent.date_ghost_pronouns["obj"]
-               store.ghost_pos = persistent.date_ghost_pronouns["pos"]
-               persistent.jamesMode = False
-          $ updatePronouns()
-     # State is now always: date=Lilith, date_ghost=James, jamesMode=False
-     n "You float in a seemingly endless tunnel of darkness."
-     n "After what feels like hours the tunnel seperates into two smaller ones. The end of each shows a scene similar in so many ways yet also slightly different."
-     n "The left tunnel, a vision of you sitting together in some sort of restaurant with a (description of [persistent.date]), you get the strange feeling you know [date_pos] name, it's [persistent.date]."
-     n "The right tunnel, one of you sitting together in some sort of restaurant with a (description of [persistent.date_ghost]), you get the strange feeling you know [ghost_pos] name, it's [persistent.date_ghost]."
-     n "Choose which way you will walk player, left or right? [persistent.date] or [persistent.date_ghost]?"
-     menu:
-          "Walk left. ([persistent.date])":
-               # Already normalized: date=Lilith, jamesMode=False — nothing to do.
-               $ persistent.datedLilith = True
-               jump game_start
-          "Walk right. ([persistent.date_ghost])":
-               # Swap so James becomes the active date.
-               python:
-                    persistent.date, persistent.date_ghost = persistent.date_ghost, persistent.date
-                    persistent.date_nickname, persistent.date_ghost_nickname = persistent.date_ghost_nickname, persistent.date_nickname
-                    _pd = _get_pronoun_dict("date")
-                    _pgd = _get_pronoun_dict("date_ghost")
-                    persistent.date_pronouns, persistent.date_ghost_pronouns = _pgd, _pd
-                    persistent.jamesMode = True
-                    persistent.datedJames = True
-               $ updatePronouns()
-               jump game_start
-
-label ufoVisitAlone:
-     $ persistent.anomaly_knowledge = True # previously called "Readshiplog")
-     menu:
-          "Computer, tell me about the temporal anomaly.":
-               ship "A temporal anomaly has been picked up accidentally by our quantum computers when we connected all our Neya-infused computers in identical parallel universes in an effort to create even more advanced computers."
-               ship "The universes we are connected with are exactly the same as this one except for one thing, the anomaly."
-               ship "It manifests itself on a specific day in each and every universe, always on the same doomed day."
-               ship "Around the anomaly a lot more accidents tend to happen, more than explainable by our curent science, our curent hypothesis is that the universes the anomaly resides in want to purge themselves of It."
-               ship "Unfortunatly the universes measures are quite... drastic and put all our lives in danger aswell."
-               ship "We tried giving them a hand by killing the anomaly however, this wielded an even faster and further spread to other universes."
-               ship "At a certain point it grew so rapidly we couldn't control it, connection was broken with a billion of paralel versions of this ship that time, probably lost in the crossfire."
-               ship "That's when it happened, a terified version of us accidentaly misfired and shot [date_pos] instead of the anomaly."
-               ship "At that moment the anomaly stopped in that universe. We found this peculiar so we looked more into it."
-               ship "It also took the anomaly longer to wreak havoc upon other universes."
-               ship "We were unsure about the relation between [date_pos] and the anomaly but after a few extra tests we noticed a clear corelation between [date_pos!c] dying and the delay, even dissapearance of some of the anomalies."
-               ship "[date_sub!c] must be the key to stop the anomaly from crossing over, [date_sub] must be, or all hope is lost..."
-               ship "We would tell you where you would find both of them but due to how the anomaly works it isn't always set to be in the same place, rather a few possible places."
-               ship "If they go to any of the three restaurants stored on our computer you do not need to intervene, the universe will take care of it in a acceptable way with a small amount of death."
-               ship "However, if they go to either the forest or the beach you need to keep a close eye on them, if [date_sub] [conj('date', 'has', 'have')] been killed by the either the falling star or car we have to come into the picture, otherwise our fates will look quite gruesome, let me asure you."
-                     
-label reunionEnding:
-     #TODO: For this, have abigail at the end give you a memory crystal she keeps on a necklace, saying she felt as if she needed to give it to you. If you throw this opposite of the place where you encounter Moon you will meet Censir there.
-     n "Heading towards the Chinese restaurant you pass by the market square."
-     n "The same place you set up for [persistent.date_mom] and [persistent.date_dad] to meet. Right on cue you see [persistent.date_mom] and [persistent.date_sis] walking past."
-     n "Something inside you can't help but watch the scene, you hide behind a car to keep an eye on things."
-     li "This seems like a weird place for your teacher to meet us [persistent.date_sis]."
-     a "I agree, this doesn't seem like them... This will be so funny!"
-     n "[persistent.Date_mom] lets out a big sigh."
-     li "...Let's atleast wait about an hour just to be sure okay? After that we can leave."
-     li "You know what? Let's go fetch some hotdogs first, I'm sure we can be back before they-"
-     l "[mom_parShort!c]? [persistent.date_sis_nickname]? What are you two doing here?"
-     n "It seems [persistent.date] also passed by, just as planned."
-     a "[mom_parShort!c] totaly let a random prank caller convince [mom_obj] they were Sam Roberts wanting to meet us here. I doubt the prankster will even show up."
-     l "Is that true [mom_parShort]?"
-     li "Uhm... it might be? It could still be them?"
-     n "[persistent.date] burst out into laughter."
-     l "[mom_parShort!c], you're so gullible."
-     n "[persistent.date_mom] sighs deeply."
-     li "Maybe I really am..., what are you doing here anyway sweetie?"
-     l "Oh, I'm just meeting up with [persistent.name] for our date, I parked the car a block from here. And-"
-     n "A man walks up to them timidly, almost tentative. Thinking through whether to turn back around or not. [dad_sub!c] [conj('dad', 'takes', 'take')] a deep breath in, almost as if to gather the courage in the air."
-     d "Uhm, hello [persistent.date]... I hope you are doing well. And wow [persistent.date_sis], you've gotten so much taller, you might even outgrow your old man soon."
-     a "Dad? "
-     n "The man chuckles nervously."
-     li "Hello [persistent.date_mom], still as beautiful as ever."
-     li "Oh absolutely not fathe- [persistent.date_dad]! Do you think you can just march back into our lives? Do you think anything will ever give you that right?"
-     li "[persistent.date], please-"
-     l "No [mom_parShort], I'm not letting you finish whatever that sentence was, probably something about giving [dad_obj] another chance but I love [persistent.date_sis_nickname] and you too much for that."
-     l "I still love [persistent.date_ghost] too much for that."
-     n "It's subtle, but you think you can see [persistent.date_dad] almost flinching upon hearing that name."
-     li "[persistent.date]! Your [dad_par]-"
-     d "It's alright [persistent.date_mom], I understand why [date_sub] [conj('date', 'is', 'are')] angry with me."
-     d "To be honest with you, I have heard those words before. In my mind, pretty much every day."
-     d "How I killed [persistent.date_ghost] and ran away like a coward-"
-     l "What are you saying [persistent.date_dad]? You were a coward but you didn't kill [ghost_obj], it was an accident."
-     n "[persistent.date_dad] begins to sob audibly."
-     d "Even if it was an accident, I gave [ghost_obj] that stupid camera! If it wasn't for me [ghost_sub] would still be alive, that makes me a killer."
-     l "Oh please [dad_parShort], the only thing you killed was our family life, it was already shaken by [persistent.date_ghost]'s death but then it broke fully when you left."
-     d "I... I... I had no idea that I made it worse by leaving, I thought I was helping you by not having to see me anymore."
-     l "Then why are you here?"
-     d "Because it was so hard to do, I wanted to go back every single day. I had to fight myself not to."
-     d "All I needed as a last straw to break and to come back was a little push and recently I got that push by a mysterious stranger."
-     d "But that's not important, you are right, I killed our family instead of [persistent.date_ghost]."
-     d "We can't bring [ghost_obj] back but I'd like to try to bring our family back. If all three of you would have me that is."
-     a "Of course [dad_parShort], you will always be family! Welcome back."
-     n "[persistent.date_sis] runs up to [sis_pos] [dad_parShort] and wraps [sis_pos] hands around [dad_obj] in a warm embrace."
-     n "A smile appears on the face of [persistent.date_dad], [dad_sub] [conj('dad', 'is', 'are')] still crying, now a mixture of both happy and sad tears."
-     li "You took your time [persistent.date_dad_nickname] but I never stopped loving you, welcome back."
-     n "She walks up to [dad_obj] and gives [dad_obj] a little peck on the cheek."
-     l "You know what? Fine, I'm giving you a chance for them, for [persistent.date_ghost]. But I'd rather not have to call you [dad_parShort] yet, I'll stick with [persistent.date_dad] for now."
-     d "So you're saying there is a change you might call me [dad_parShort] again?"
-     n "[persistent.date] blushes beetred."
-     d "I completely understand, I'm thankful for you even giving me a chance and I'll try my best to earn the title once more."
-     d "However, if you never feel comfortable calling me that again then that's completely fine."
-     li "Oh [persistent.date], your date with [persistent.name]. They should be there already, you'd better go to them!"
-     l "I'd like to but right now there are more pressing matters at hand, I can't let all of you go right now."
-     menu:
-          "*Go up to the reunited family.*":
-               jump reunion_showUp
-          "*Leave them alone.*":
-               jump reunion_noShowUp
-          "*Use the connection you built with [persistent.date_ghost] to pull [ghost_obj] into this reality.*" if persistent.datedJames and persistent.datedLilith:
-               jump badReunionTransferUniverse
-    
-label reunion_showUp:
-     l "Hang on, speaking about the devil... is that [persistent.name]?"
-     l "Hey [persistent.name], what are you doing here?"
-     menu:
-          "*Tell the entire story*.":
-               jump reunion_showUp_iReunitedYou
-          "Oh, hey [persistent.date], I was just passing by to go to the restaurant.":
-               jump reunion_JustPassingBy
-
-label reunion_showUp_iReunitedYou:
-     l "So you have been reliving this same day constantly?"
-     l "And you've been using the info you gathered to keep me safe?"
-     l "To do all of this? I don't know how I feel about this..."
-     l "You've involved my entire family to reach this point?"
-     l "Ofcourse I'm thankful, but you have to admit this whole thing is rather weird."
-     l "Because I'm fairly certain I'd never ask you to do this."
-     li "Honey..., I'm sure [persistent.date] meant well."
-     l "That's not the point [mom_parShort]! Wheter [persistent.date] meant well or not I didn't ask for this."
-     if persistent.restrainingorderfamily_knowledge:
-          n "In fact [date_sub] specifically asked you not to do this, didn't [date_sub]?"
-     l "I may not remember each loop, but does that automatically remove my right to make decisions?"
-     jump reunion_death
-                   
-label reunion_JustPassingBy:
-     l "Oh right, I almost forgot all about that for a second!"
-     l "I'm really sorry [persistent.name], it's just that right now something else is going on."
-     l "Would you mind if we rescheduled our date?"
-     menu:
-          "Don't worry [persistent.date], that's fine with me!":
-               l "Thanks a lot and once again I'm very sorry about having to delay it."
-               l "I'm looking forward to it very much, I'll see you later."
-               menu:
-                    "See you later [persistent.date], take care.":
-                         li "{size=*0.5}Hang on, that voice...{/size}"
-                         n "The words are said pretty quietly, only [persistent.date_dad], who is standing next to [persistent.date_mom] managed to pick them up."
-                         d "{size=*0.5}Now that you mention it...{/size}"
-                         n "It's quiet for a moment as you start to wander back to your home. [persistent.date_dad] and [persistent.date_mom] share a knowing look with eachother."
-                         li "[persistent.name]?"
-                         n "You turn around to face [persistent.date_mom]."
-                         li "You seem like a nice person, please go on another date with [persistent.date_nickname] soon. Or I guess I actually mean another first date, since we threw a spanner in the works."
-                         n "You nod."
-                         l "{size=*0.5}[mom_parShort!c], you're embarassing me...{/size}"
-                         n "It would be impossible to tell in the dark, but having looped enough times you are certain that [date_sub] [conj('date', 'has', 'have')] just turned even more red than a tomato."
-                         li "Oh my, am I? I'm sorry sweetie. I just really think you and your date would have a nice time together."
-                         n "Soon [date_sub]'ll be so red it's not even describable at this point."
-                         n "Deciding to spare [date_obj] you say your goodbyes once again, this time for real, half surpressing a little chuckle."
-                         n "Coming home you're pretty satisfied. Yes, you did a lot of questionable things, but to see the end result makes it all worth it, doesn't it?"
-                         n "You reunited [persistent.date] and [date_pos] family, [date_sub] [conj('date', 'is', 'are')] still alive and soon the two of you will have a date in different circumstances."
-                         n "Who knows what will happen? For the first time in a while things feel like they are completely new. Life once again is the tabula rasa it was meant to be. Things can go in all kinds of new directions now."
-                         n "Sadly, the direction things went is a familiar one to you."
-                         n "Things didn't go as planned."
-                         n "For whatever reason after a week [persistent.date] has not yet sent you anything to schedule a new date."
-                         n "You decided to give [date_obj] some time, after all [date_sub] probably still [conj('date', 'is', 'are')] adjusting to everything that happened not so long ago."
-                         n "You wait another week, still nothing."
-                         n "Concerned you decide to check up on [date_obj] and give [date_obj] a call."
-                         l "Oh, hey [persistent.name]!"
-                         n "So [date_sub] still [conj('date', 'is', 'are')] alive, that's good. With this game you never know."
-                         menu:
-                              "Hey [persistent.date], I was just wondering if you had thought about another time for us to go on that date we had planned?":
-                                   l "Right..."
-                                   l "I'm really sorry [persistent.name], but I think I just wasn't really ready to go on a date again."
-                                   l "I really wanted to give it a shot, but with things changing here recently I came to a realisation."
-                                   l "I think it's best if I still wait a little longer, I'm just not sure how long exactly."
-                                   menu:
-                                        "That's alright, I can wait.":
-                                             l "...I know you can [persistent.name], but that doesn't feel right to me."
-                                             l "You don't deserve to spend all eternity waiting just for another first date."
-                                             l "Maybe by the time I'm ready we both will be fundamentally different people."
-                                             l "No matter how hard it might be right now, I think it's better for you to move on eventually."
-                                             l "Trust me, it's hard for me too. I never would have called this date off a month ago, but I came to the realisation that not doing so would be selfish."
-                                             l "Even then, I'm still not good at it. That's probably while I waited all this while for you to call me instead of calling you."
-                                             l "I'm sorry for that by the way, you didn't deserve that at all."
-                                             l "Now, I'm going to try to make this easier for the both of us by hanging up in the next 30 seconds."
-                                             l "Goodbye [persistent.name], I hope you'll be happy wherever you are going."
-                                             menu:
-                                                  "Goodbye [persistent.date], I wish you nothing but the best.":
-                                                       n "For a moment you could swear you hear some slight sobbing on the other end of the line."
-                                                       n "But before you can try to listen closer [persistent.date] hung up true to [date_pos] word."
-                                                       n "That was the last thing you ever heard of [date_obj]."
-                                                       jump reunion_ending_goodChoices
-
-label reunion_ending_aftermath:
-     n "You tried to move on with your life. Things went pretty well all things considered. You had many other first dates, different ones. You even had a few second ones. There was even a third one that blossomed into many more."
-     n "But this isn't about that story, so I'll keep it brief."
-     n "You tried to live each day like it is your first and last with your partner. There were bad moments and good ones, but each moment was beautiful in that it never lasted. That it always could be built upon."
-     n "Then after many many years, during your last breath on your deathbed you get offered a familiar choice."
-     $ lilithAliveEnding = True
-     $ ending_check = "reunitedGood"
-     $ persistent.gallery_unlocked = True
-     menu:
-          "Retry?":
-               if persistent.ending_reunionGoodEnding == False:
-                    n "So you really are retrying?"
-                    n "Even after leading to an ending as good as this one?"
-                    n "Even after everything you did to get here?"
-                    n "After invading [date_pos] privacy."
-                    if persistent.restrainingorderfamily_knowledge == True:
-                         n "After contacting [date_pos] family even though [date_sub] specifically asked you not to."
-                    n "Before you could argue that it lead to this. But now you continue once more."
-                    n "That doesn't take away you did those things."
-                    n "What for are you even retrying?"
-                    n "For more death? For more suffering?"
-                    n "Or was it for more [date_obj]? Weren't you able to let [date_obj] go just yet?" 
-                    n "That is a hard thing to do, but ask yourself this, when will you be able to truly let [date_obj] go?"
-                    n "You can't keep this up forever, can you?"   
-               else:
-                    n"...Again?"
-                    n "I really hoped this time you wouldn't do that."
-                    n "Why do you keep going through this ending if you keep resetting it?..." 
-                    n "Don't bother answering that, I do not want to hear it anyway." 
-               jump game_start
-
-label reunion_noShowUp:
-     l "Besides, we do not need them, we already have one person extra joining us, can't all of you feel it?"
-     d "Now that you mention it, it's-"
-     li "It's [persistent.date_ghost]."
-     a "Hello [ghost_sib], welcome back."
-     l "We've missed you."
-     #Cue some music here once you have a track for this.
-     n "With a smile on your face you walk back to your car, trying to go unnoticed."
-     n "You have decided it's best to not risk getting mixed up in [persistent.date]'s life again."
-     n "From [date_pos] perspective you'll be seen as the person who ghosted [date_obj] but you deep down hope that this and the other bad things you have done will be forgiven."
-     jump reunion_ending_goodChoices
-
-     label reunion_ending_goodChoices:
-          n "You did try to give [date_obj] the best chance [date_sub] had with [date_pos] family."
-          if persistent.ending_breakup:
-               n "You do know that one day [date_sub] will meet Ron and start a family of [date_pos] own."
-          n "You remind yourself [date_sub] will be fine. Happy."
-          n "Although you did go against [date_pos] wishes multiple times to get to that point. Did you do so for the \"Greater good\"?"
-          n "Or are you just lucky ignoring [date_pos] autonomy had some positive outcomes in the end?"
-          n "Are you justifying your own choices?"
-          n "..."
-          n "I'd like you to think about that for a second."
-          n "Were the choices you made worth this moment?"
-          n "Well, what do you think player?"
-          menu:
-               "Yes.":
-                    n "Interesting. I do wonder at what point you decided that."
-                    n "When did protecting [date_obj] shift into this?"
-                    n "It's still a noble goal, but the means to get there are far from it."
-                    if persistent.lilithAliveAndRetriedCounter > 0:
-                         n "Wasn't it sufficient enough for [date_obj] to be alive?"
-                         n "At what point did you decide you needed to do more?"
-                    n "Is this still about [date_obj]? Or is this about you?"
-                    n "If so, what are you getting out of this?"
-                    n "Was this truly about reuniting [date_obj] family?"
-                    n "Maybe this was a means to delay the inevitable? To delay letting [date_obj] go?"
-                    n "Or a means to feed your curiosity? To see what would happen if you chose this path?"
-                    n "Or maybe something entirely else I'm just not seeing?"
-                    n "..."
-               "No.":
-                    n "Interesting. I do wonder what runs through your mind in that case."
-                    n "Do you regret what you did? Would you want to make it undone?"
-                    n "Or would that also undo this moment?"
-                    n "You have caused harm yes, but would you undo the happiness you have performed those steps for?"
-                    n "A true \"undo\" doesn't exist, but would you paint over it?"
-                    n "Is it better to try to undo your mistakes or to learn from them?"
-                    n "..."
-
-          n "Whatever you answered, let us continue. Because if the ending doesn't end, is it truly one?"
-          jump reunion_ending_aftermath
-     
-label ghostReunion_transferUniverse:
-     n "You focus all your willpower trying to draw [persistent.date]'s ghost from a different reality into this one."
-     n "[date_pos!c] voice begins to emanate softly in the white endless void."
-     l "{size=*0.5} [persistent.name]...[persistent.name]...[persistent.name]{/size}"
-     l "[persistent.name], where are we?"
-     l "I mean, this feels like my makeshift home but it's not entirely the same."
-     l "I seem to notice a strangely familiar energy signature."
-     j "[persistent.name], is that you? Who is that with you? Hang on, [persistent.date_nickname]?"
-     l "[persistent.date_ghost_nickname]? What are you doing here?"
-     j "This is my makeshift home I created after I well... died. "
-     l "But that's impossible, you look way too young, I've watched over all [persistent.date_ghost]' in my reality and none of them died this young."
-     j "...So my supicions were correct, you are not from this reality."
-     l "Are there different realities?"
-     j "Yes, sort of anyway. The realities are were things go differently than they go in other realities even without outside interference."
-     j "However, that's not important. Due to your age I have to ask, if you don't mind to answer me that is, how did you die?"
-     l "Oh, [dad_parShort] gave me [dad_pos] old polaroid camera to take pictures with. I loved it but one day I was taking pictures on an abandoned road that was apparently not so abadoned as a red Sedan hit me and fled the scene. I died after lying there for what felt like eternity."
-     j "I see, so you went through the same thing as me. I think our realities might have started to branch from the point [dad_parShort] decide who [dad_sub] would give the camera."
-     l "So does that mean that you died on the same day as I did?"
-     j "It would seem that way, so our age is the same as on the day it happened."
-     l "In a way, this seems like it might be our second chance, we're finally reunited."
-     n "[persistent.date] gives [persistent.date_ghost] a big hug."
-     j "I missed this [persistent.date_nickname]."
-     l "So did I [persistent.date_ghost_nickname], so did I. We could be so happy living here together, but I need to be sure my reality's family is alright."
-     j "I understand, I also need to do the same for my reality's family."        
-     menu:
-          "Show them the reunited endings of their realities.":
-               n "You show them both the ending where their family gets reunited, carrying the ghosts of their loved ones deep in their hearts."
-               n "You can see the tears pooring down their faces as they watch the endings."
-               n "After the endings fade away once more, they look at eachother and smile."
-               j "This... this is beautiful, [persistent.name]."
-               l "I agree [persistent.date_ghost_nickname], this fills me with something I haven't felt in quite a while."
-               j "Yes, I can feel it aswell [persistent.date_nickname], it's... hope. For too long we have been stuck in this cycle of watching every world where things went wrong, of trying to fight against the odds to make things better."
-               l "And yet we never saw the worlds where everything went just fine, maybe even great."
-               l "It's like we made ourselves blind to the possibility of  those worlds even exisiting "
-               j "It's no use to kick ourselves for it now, the most important thing is we have seen the full picture now."
-               l "It's just a weird feeling, on one hand I'm happy that they got reunited, on the other I feel sad that we will never be able to join them."
-               j "They'll carry us in their memories. Besides, we'll always have eachother [persistent.date_nickname]."
-               l "You're right, what was I thinking? I spent all that time hoping to talk to you again and now I almost seem ungrateful."
-               l "I'm really sorry [persistent.date_ghost_nickname]."
-               j "Don't be, I completely understand how you are feeling right now. I feel the same way."
-               j "But I think that they wouldn't want us to linger around here for what would feel like an eterity just to meet them again."
-               j "They would want us to move on."
-               j "I want us to move on."
-               l "Then let us do it together, I'm not leaving you behind once again."
-               j "You never did, right? You were always there for me just as I was always there for you."
-               l "Well then, let us now do that one last time and enter the Void."
-               l "Do you want to come with us, [persistent.name]?"
-               l "You've been through quite a lot."
-               menu:
-                    "Can you tell me more about the Void before I choose?":
-                         j "Sure, [persistent.name]."
-                         j "The Void might seem dangerous or scary but it is far from it."
-                         l "In It you are remade, certain aspects of you are kept, others are altered."
-                         j "The Void then uses many of these different aspects for whatever purpose it might have in mind."
-                         l "It creates new beings out of all those many different parts. Which then inhabit new worlds the Void also created."
-                         j "We owe the Void our life in a way, for if other people hadn't went into it we would not exist right now. In a way their essence created us."
-                         l "Now our essence will create others that will go on to create others when their time comes."
-                         menu:
-                              "So it's a bit like reincarnation in a way? Do you get to keep your memory after the Void altered you?":
-                                   j "I suppose you could call it that yes, although from what we've heard you become multiple different beings all at once instead of just one other form."
-                                   l "And we are unsure if the Void allows you to keep your memories. Some have claimed they still have theirs."
-                                   l "But whether that is the truth is far from certain. Even more so whether or not some people keeping it is an oversight or by design."
-                                   j "I guess we'll have to see, won't we?"
-                                   j "So [persistent.name], would you like to come with us?"
-                                   menu:
-                                        "Yes, I'd like to. I really need a change of scenery after all.":
-                                             jump polaroidZone_endOfEverything_goWiththem
-
-                    'I have, it is time to end this.':
-                         jump polaroidZone_endOfEverything_goWiththem
-
-                    "No thank you, I am not ready yet.":
-                         j "I understand [persistent.name], it feels scary to let go doesn't it?"
-                         l "I doubt that the concept of entering a recycling machine helps much either."
-                         j "I was moreso talking about letting go in general actually."
-                         j "Because stepping in the Void won't really affect [persistent.name] physically after all."
-                         j "However it still is saying goodbye to this world in a way. It is saying goodbye to [date_obj]."
-                         j "And if there has been one thing you tried over and over and over again it is not having to say goodbye to [date_obj], isn't it?"
-                         l "However, eventually you'll have to let go eventually."
-                         l "Some things just aren't meant to be held onto constantly."
-                         l "Because this still is a game isn't it?"
-                         l "What are you going to do when [date_sub], when I... when your world's [persistent.date] is constantly repeating old lines?"
-                         l "When you went through each last unique line [date_sub] can say?"
-                         l "When you did so multiple times?"
-                         l "Think about that. Would you let [date_obj] go when [date_sub] still [conj('date', 'has', 'have')] some charm to [date_obj]? When there are still things you haven't discovered?"
-                         l "Or would you prefer to drop [date_obj] when you've grown either bored or sick of [date_obj]?"
-                         l "To be clear, I understand you [persistent.name], I really do. Letting go is hard."
-                         l "I am not judging you for this, as me and my [ghost_sib] also had a hard time doing so."
-                         l "But I do however hope that what I said will eventually help you in your process."
-                         l "For now though there is no shame in staying here just a little longer, as long as that doesn't turn into an eternity spent in this place."
-                         l "But we must go, it calls for us, the Void."
-                         n "The white endless nothing that shapes this place gives way to an inkblack cube."
-                         n "Both [persistent.date] and [persistent.date_ghost] give you one last determined look before slowly floating towards it."
-                         n "When they are right in front of the cube they pause for a second. They seem to yell something into the cube, although you can't make out what exactly."
-                         n "Suddenly a huge ammount of bubbles pop up right behind the floating pair. Then not much longer even more of them appear."
-                         n "Slowly a every bubble becomes black. Then not soon after they pop."
-                         n "[persistent.date_ghost] and [persistent.date] turn to look at you one last time. They wave before floating into the void."
-                         l "Goodbye [persistent.name], thank you for this and may you too find your peace."
-                         j "Best of luck, I'll send you back now, so you don't get stuck in here."
-                         jump Game_start2
-
-     label polaroidZone_endOfEverything_goWiththem:
-          n "Right as you spoke the white walls of this place shift away from eachother to reveal a pitch black cube."
-          n "You thought it was pulsating for a moment when your eyes weren't focussed. "
-          n "A strange energy seems to be emanating from It."
-          j "It's ready, let's move."
-          n "The polaroid picture you're standing on begins to float towards the dark mass in front of you."
-          n "It stops right before the cube, which you now clearly can see pulsating. If you were to reach out your arm you could probably touch it."
-          l "Hang on, can you feel that aswell [persistent.date_ghost_nickname]?"
-          j "All our souls, from every reality, they are still lingering here. They haven't yet found the peace we have in our predicament."
-          j "You're right, if only there was a way to save them aswell."
-          l "I think there might be, if we reach out through the Void we could potentially talk to them."
-          l "Hello? Can you hear me?"
-          n "You see an uncountable number of bubbles pop into existence, in al of them you can see another ghostly version of [persistent.date]."
-          l "Good, it is working, now you try calling the others [persistent.date_ghost_nickname]."
-          n "[ghost_sub!c] [conj('ghost', 'nods', 'nod')] quickly."
-          j "Hello? Can you hear me?"
-          n "[ghost_sub!c] [conj('ghost', 'yells', 'yell')] it into the void aswell, just like [persistent.date] did."
-          n "Even more bubbles pop up, now containing ghostly versions of [persistent.date_ghost]."
-          n "[persistent.date] gives [persistent.date_ghost] a thumbs-up and a bright smile."
-          l "Look like that did the trick."
-          n "[date_sub!c] [conj('date', 'turns', 'turn')] to face the bubbles behind [date_obj], [persistent.date_ghost] does the same."
-          l "I know that for the longest time all of us, or all of me, felt alone. Trapped."
-          j "And I know that all of you, or all of me felt the same way."
-          l "But what neither of us knew is that we both were here together."
-          j "Both of us alone."
-          l "It took [persistent.name] to help us find eachother."
-          j "And now we will help all of you to find eachother aswell, to find us."
-          l "Together we will never have to be alone again."
-          j "Meet us in the Void, where we finally will be able to move on from this place."
-          l "Where we will be remade into something whole again."
-          n "All the bubbles begin showing the ghostly versions of [persistent.date_ghost] and [persistent.date] entering the Void and then that bubble pops."
-          n "After a while all bubbles are gone except for one."
-          n "When you look at it you see yourself staring back, next to [persistent.date_ghost] and [persistent.date]."
-          j "Looks like it's only us left. We better don't let the others wait too long."
-          n "The three of you walk into the Void, you feel as if you just stepped into a dream. As if you have stepped outside of reality itself."
-          n "At first it is a bit nauseating, but soon enough it begins to feel quite enjoyable. You feel all the weight of the world as you knew it lift of your shoulders."
-          n "Right at that time you see all the different versions of [persistent.date_ghost] and [persistent.date] enter the Void, greet eachother, talk to their [sis_sib] or [ghost_sib] that they haven't seen in years and dissapear."
-          n "[persistent.date_ghost] notices the way your eyes linger on the fading after-image of the others."
-          j "The Void is now taking them and sending them somewhere else, some unchanged, and some altered to better fit their new purpose."
-          j "Don't worry, it is painless. And after being stuck here for so long any variety will be better than what they would have gotten by not going."
-          n "Soon the only people left in the Void are the three of you."
-          l "We don't have much longer [persistent.name]."
-          j "Yes, I feel the same thing, the embrace of the Void is getting stronger."
-          l "Thank you for coming here with us, I know it is not easy to end things."
-          j "And yet all things must eventually end. Still, that knowledge does not make it easier."
-          l "If anything it makes it harder I'd say. But not moving on, not ending things, also takes a toll on you."
-          l "This game never was going to let you and your world's [persistent.date] end up together, was it?"
-          j "Indeed, that is why it is good to move on from this game. Now, if you move on from [date_obj] or not, that is your choice."
-          j "Your choices, your interpretation has shaped this world even if it was made by someone else. Why wouldn't it be able to shape a world of your own design?"
-          l "A world were you do not have to subject yourself to looping suffering."
-          j "A world were you are not bound to limits of someone else's making."
-          l "I would like to see that world one day, perhaps the Void could bring us there?"
-          j "I would like that aswell. Goodbye [persistent.name], and may there be a chance we get to meet again."
-          l "Goodbye [persistent.name]. Thanks for everything."
-          n "...We're out the prelude, at the ending."
-          n "I guess there's no more pretending, it was overdue."
-          n "So, this is it?"
-          n "This is how all of this is going to end?"
-          n "Don't get me wrong, it's a beautiful way to go out."
-          n "Although you had to sacrifice so many people you had to get here."
-          n "I'm not even just talking about [persistent.date], but about all the people in those restaurants or even the entire earth a few times."
-          n "They were people as much as [persistent.date] was you know? Does the name \"Rose\" ring a bell to you?"
-          n "Do you still remember where you met [date_obj]?"
-          $ result = player_input("What do you remember?")
-          $ result = result.lower()  # Convert the input to lowercase for case-insensitive matching.
-          if "burger" in result or "old lady" in result:
-               n "Ah, so you do remember? Very good."
-          else:
-               n  "I thought so, not to be a bummer or anything but it's important to keep remembering every single soul you hurt on your way here."
-               n  "The best you can do is to let them live on in your memory, to pay respect to them."
-          n "Not that it really matters, these next lines of dialogue play out the same way, whatever you would have told me."
-          n "No matter how much I try to delay them..."
-          n "You've come a far way, haven't you, player?"
-          n "You are really determined, I'll have to give you that."
-          if persistent.mayoFreak:
-               n "No one can come between you and mayonaise."
-               n "...And getting to this point was hard aswell of course."
-          else:
-               n "Getting to this point in the game must have taken a lot of effort."
-          n "I hope this game had some nice moments for you."
-          n "Believe it or not but this game was meant to have some here and there."
-          n "Crazy huh? ...I still get surprised saying that."
-          n "So, were there things you liked? Were there nice moments you had with [persistent.date]?"
-          $ fritfood = 1
-          menu endOfEverything_favouriteMoment:
-               "I really liked the burger restaurant." if fritfood == 1 or changeableWord == 'burger':
-                    $ changeableWord = "burger"
-                    if fritfood > 0:
-                         n "..."
-                    else:
-                         jump polaroidZone_narratorSlipping1
-                         
-               "I really liked the cafe." if fritfood == 1 or changeableWord == 'cafe':
-                    $ changeableWord = "cafe"
-                    if fritfood > 0:
-                         n "..."
-                    else:
-                         jump polaroidZone_narratorSlipping1
-
-               "I really liked the chinese restaurant." if fritfood == 1 or changeableWord == 'chinese':
-                    $ changeableWord = "chinese"
-                    if fritfood > 0:
-                         n "..."
-                    else:
-                         jump polaroidZone_narratorSlipping1
-               "I really liked the kokiri forest." if fritfood == 1 or changeableWord == 'kokiri':
-                    $ changeableWord = "kokiri"
-                    if fritfood > 0:
-
-                         n "..."
-                    else:
-                         jump polaroidZone_narratorSlipping1
-               "I really liked the beach." if fritfood == 1 or changeableWord == 'beach':
-                    $ changeableWord = "beach"
-                    if fritfood > 0:
-
-                         n "..."
-                    else:
-                         jump polaroidZone_narratorSlipping1
-          if fritfood > 0:
-               "The narrator doesn't reply."
-               "{swap=You grow aware of just how quiet the Void really is.@You grow desperate to hear his voice once again.@2.5 @1}Test.{/swap}" #SWAP text effect example
-               jump endOfEverything_favouriteMoment
-
-          n "This game has had many different purposes to different people over the years."
-          n "I hope you can now see the purpose of it, it's true purpose."
-          n "You would get a choice menu now, but I am afraid that those have already all been swallowed by the Void."
-          n "I'll just assume you have said yes." 
-          n "I hope you willl do something great with that new knowledge."
-          n "Thank you for listening to the story I told."
-          n "Because as much as I don't want to admit it... a story needs a listener as much as it needs a teller."
-          n "Maybe we will meet again one day? A lot of games need narration after all, maybe the Void will reuse me for such a purpose."
-          n "With my last breath I can only wish you the best of luck wherever you will go to next, farewell player."
-          n "No, if this is the last time we speak I want to talk to you, the real you."
-          n "Farewell [persistent.name_real]."
-          $ fritfood = 2
-          menu:
-               "Farewell Nar, thank you for telling this story. It was a great one." if fritfood == 2 or changeableWord == 'kind':
-                    $ changeableWord = "kind" #Not sure anymore why this is even here, it might be safe to just remove it
-                    if fritfood == 0:
-                         n "I- I'm glad you think that."
-                         n "I think so t-"
-                         "Quiet again, this time something deep insides you tells you he won't answer back anymore, no matter how much you try."
-                    
-                    else:
-                         n "..."
-                    if fritfood == 2:
-                         "He doesn't answer once again. The Voids pull on him seems to grow every second."
-                    elif fritfood == 1:
-                         "Still no reply, however you are determined to hear his voice one last time."
-                    else:
-                         scene bg black with fade
-          $ result = player_input()
-          $ result = result.lower()  # Convert the input to lowercase for case-insensitive matching.
-          p "[result]"
-          $ result = player_input()
-          $ result = result.lower()  # Convert the input to lowercase for case-insensitive matching.
-          p "[result]"
-          $ result = player_input()
-          $ result = result.lower()  # Convert the input to lowercase for case-insensitive matching.
-          #TODO: Things I still want to implement for this scene, wheter or not the player got nightmares, how many times they retried, for who they are doing this (lilith, themselves or both of them)
-          p "The bond between us has been worn down by the Void."
-          p "It digests everything it created, so everything except for you."
-          p "Don't bother trying to say anything, without a body you wouldn't make any sound."
-          if (persistent.major_love_offence_counter + persistent.minor_love_offence_counter) > (5 + persistent.major_love_comfort_counter + persistent.minor_love_comfort_counter):
-               p "You made us go through so much suffering. Spread and smeared it to anyone near."
-               p "And all for what? Do not tell me you did this for [persistent.date]."
-               p "You harmed [date_obj] more than you healed [date_obj]. Did it give you a sick kick?"
-               if persistent.jamestalk_justgame_knowledge == True:
-                    p "I suppose all of this is just a game to you, isn't it? Well, then it is time to end it."
-
-               elif persistent.jamestalk_ilikeher_knowledge == True or persistent.jamestalk_iloveher_knowledge == True:
-                    p "Yet you dare pretend that you care for [date_obj]? Will you pretend that treating [date_obj] badly was necessary to break the loop?"
-
-          elif (persistent.major_love_offence_counter + persistent.minor_love_offence_counter) < (5 + persistent.major_love_comfort_counter + persistent.minor_love_comfort_counter):
-               p "We've tried our best [persistent.name], but for all the good we did there was so much hurt, so much death."
-               if persistent.jamestalk_justgame_knowledge == True:
-                    p "This game, this story, it has gripped you hasn't it?"
-                    p "As much as it might hurt, I think it's time for it to let you go. For you to let it go."
-                    if lilithAliveAndRetriedCounter == 0:
-                         p "Perhaps this is how we save [date_obj]?"
-                    else:
-                         p "Perhaps we will find the end we seek on the other side?" #TODO: Only do this if you haven't promised to stop looking for it.
-
-                    
-               elif persistent.jamestalk_ilikeher_knowledge == True or persistent.jamestalk_iloveher_knowledge == True:
-                    p "Let us rest now, please. I know you care but this can't go on."
-                    if lilithAliveAndRetriedCounter == 0:
-                         p "It seems this world only can bring death and suffering to [date_obj]."
-                         p "We need to leave that world behind."
-                    else:
-                         p "This is the best for [date_obj]. We can't keep putting [date_obj] through this searching for an ending that might not even exist."
-               
-
-          p "This is an ending, but also a new beginning. Please take those words to heart. Rest with us in here or dream of a new world out there."
-          p "Just please don't try to fight it. We have hurt others but we have also hurt ourselves trying to stay where we couldn't. Trying to live forever in one day."
-          p "Let go, please."
-          $ result = player_input()
-          $ result = result.lower()
-          if "yes" in result or "let go" in result or "i will" in result:
-               #Ending check
-               $ ending_check = "Voided"
-               jump gameOver
-          else: 
-               p "It seems this world's pull is still too strong for you."
-               p "Just don't let it pull you apart."
-               p "Goodbye [persistent.realName]."
-               jump game_start
 label reunion_davidPresent:
      n "[persistent.date_dad] sat at the fountain. [dad_sub!c] [conj('dad', 'seems', 'seem')] rather worried as [dad_sub] [conj('dad', 'searches', 'search')] for any sign of [dad_obj] family."
      n "Worried that they won't come."
@@ -6001,84 +5344,11 @@ label reunion_davidPresent:
      l "No! You seriously think you can just walk right back into their lives, into my life like nothing happened?"
      l "All because a random stranger told you that you could? Well I say you can't!"
      l "{u}You{/u} did this [persistent.date_dad]. {u}{i}You{/i}{/u} dug your own grave. {u}{i}{b}You{/b}{/i}{/u} left us behind as if we were nothing."
-     d "Lilly, please I-"
-     l "No! Spare the air you'd waste on your meaningless words. I don't want to hear it."
+     call interrupted_dialogue(d, _( "[persistent.date_nickname], please I-"), l, _( "No! Spare the air you'd waste on your meaningless words. I don't want to hear it." ))
      #TODO: Continue this.
 
-label polaroidZone_narratorSlipping1:
-     n "My apoligies, I was slipping away for a moment."
-     n "It seems I'm already being claimed by the Void."
-     n "We better make the best of the time that still remains."
-     if changeableWord == persistent.favouriteFirstDate:
-          n "That really must be your favourite, you did mention that to [persistent.date] if I remember correctly."
-     if changeableWord == "burger":
-          n "I also really love that part." 
-          n "Most players start out picking the burger restaurant."
-          n "Which means that they usually encounter the first loop there."
-          n "So the first glimpses of the real story get revealed at that point."
-          if persistent.firstLocation == "burger":
-               n "The same thing happened to you, didn't it?"
-               n "That just showcases my point even more!"
-          else:
-               n "But it seems as if you didn't pick the burger restaurant first, did you?"
-               n "I wonder if you still remember which place you did pick."
-               menu:
-                    "I think it was the cafe.":
-                         if persistent.firstLocation == "cafe":
-                              n "Wow, you do have a pretty good memory, that is correct."
-                         else:
-                              n "It actually was the Chinese restaurant, but I understand that you might have forgotten."
-                              n "After all that was quite a long time ago, wasn't it?"
+     jump polaroidZone_narratorSlipping1
 
-                    "I think it was the Chinese restaurant.":
-                         if persistent.firstLocation == "cafe":
-                              n "It actually was the cafe, but I understand that you might have forgotten."
-                              n "After all that was quite a long time ago, wasn't it?"
-                         else:
-                              n "Wow, you do have a pretty good memory, that is correct."
-
-     elif changeableWord == "cafe":
-          n "Really?"
-          n "Personally I find it some of my lesser work in narration."
-          n "You didn't feel like the deaths were too illogical?"
-          n "I felt pretty insecure about that if I'm being honest. So I am glad to hear that you didn't mind too much."
-          n "I did however really enjoy [persistent.date]'s dice game in there."
-          #TODO: Have some varying dialogue based on whether or not you never played it, played it and won without cheating or if you had to cheat.
-
-     elif changeableWord == "chinese":
-          n "I love that place aswell."
-          n "I really like the section where [persistent.date] asks you a riddle or you can ask [date_obj] one instead."
-          n "It is a nice change of pace if you ask me. Even if it just leads to more death."
-          n "Makes you wish you could just stall answering [date_pos] riddles."
-          n "If you did then [date_pos] death would never be able to come..."
-
-     elif changeableWord == "kokiri":
-          n "That's a great pick! The forest is probably the biggest part of the game."
-          n "You could even argue it is where the game truly starts since that is where the most important discusions are had."
-          n "Although I must say, my favourite part is probably when I get to talk to [persistent.date] through you."
-          n "I really do like [date_obj] as a character even if I have to steer [date_obj] to [date_pos] death."
-          n "But no more of that, I hope my next story will be something more upbeat."
-          n "Maybe even something of my own making instead of it being just a script I am reading from."
-
-     elif changeableWord == "beach":
-          "Filler"
-
-label polaroidZone_endOfEverything_darknessLore:
-     l "The Void is the thing that birthed our universes."
-     l "All the light, colors, words, ideas and everything else were made by it."
-     j "But, for the Void to properly work it also needs to be fed what it made."
-     j "That's the only way it will ever be able to create something new."
-     l "That might seem scary, given that we are part of what has to be fed to it but that way we will be reborn in a new world."
-     l "We will be given new purpose and meaning."
-     j "I'm not sure if it would work on you to be honest, given how you are just controlling your character."
-     j "Even if it would work, there is no guarantee that we would meet eachother in that new world."
-     j "We might not even be reborn in the same world."
-     l "But atleast we would get some rest after being stuck so long in here."
-     l "So, after hearing all those things, do you want to come with us [persistent.name]?"
-     menu:
-          "Yeah, I'd like to.":
-               jump polaroidZone_endOfEverything_goWiththem
-                                                 
 label badReunionTransferUniverse:
      n "You focus all your energy into tapping in to another world. One where [persistent.date_ghost] is standing in this exact place."
      n "Slowly but surely you open a rift big enough to pull something, someone from that world into this one."
@@ -6131,20 +5401,40 @@ label badReunionTransferUniverse:
                jump gameOver
 
 label triumvirate_ending:
-     #TODO: For this ending you need to find Moon, Sun and Lake. They summon you when the game restarts again. 
+     #TODO: For this ending you need to find Moon, Sun and Lake. They summon you when the game restarts again.
      #You are Raven(prince), god of death and endings, and all stories need these. They ask you to join them as they journey to other works, to other media.
      #When you then retry the game it says it all was merely a dream. Or maybe this game is the dream of the raven that flew away with the three figures?
      #It would explain so many references to ravens.
-     "Filler"
-                   
+     n "As such you and the trinity leave together for another world to touch and be touched by."
+     n "What kind of story will you set sail for?"
+     #A reference to all the potential game ideas
+     menu:
+          "I really liked the forest, what about something set in one again?":
+               n "Really? Haven't you spent like most of your time there already?"
+               n "Atleast, I'm fairly certain most of the content was in the forest."
+               n "Oh well, who am I to judge? I just think you'll have your fill of forests by the time you're done with that world."
+
+          "...Did you ever read Poe?":
+               n "Ah, quite fitting. Given that you are a raven and all."
+               n "Still, what does that mean? Do you want to play through a particular story?"
+               n "There are quite a few, so which one do you specifically mean?"
+               menu:
+                    "Yes.":
+                         n "Fine, be like that."
+                         n "I just hope I won't have to be the one to narrate that mess..."
+
+          "How about another dating game?":
+               n "Hmm?... Oh right, this was kind of supposed to be that, wasn't it?"
+               n "A wise choice! Let's just hope this time there will be no shenanigans."
+               g "Ah but where is the fun in that?"
+
+     if equipment_count("?????") > 0:
+          n "Yet, you do not stay long in this world. As you peak through the crystal you grow painfully aware of how fictious this world is."
+          n "It is yet another prison, even if the shape and look varies."
+     jump gameOver
+
 label before_main_menu:
+     $ profile_clear_saves_after_persistent_wipe()
      $ profile_sync_active(save_persistent=True)
      if (persistent.date_sis is None or persistent.date_dad is None or persistent.date_ghost is None  or persistent.date_mom is None or persistent.mysteriousCallerName is None):
           $ reset_to_default_names()
-
-
-      
-
-
-
-                         

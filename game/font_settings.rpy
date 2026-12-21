@@ -23,9 +23,11 @@ default persistent.text_outline = "none"
 default persistent.dialogue_text_color = "#404040"
 default persistent.inline_hover_text_color = "#336600"
 
+## Set only while the hover color equals the fill color of Diuni's name; cleared when it changes.
+default persistent.diuni_color_flag = False
+
 ## Whether to use the compact grid layout for 3–4 choices.
 ## When off, the classic stacked layout is used. 5+ choices always scroll.
-default persistent.grid_choices = True
 
 init python:
     FONT_DEJAVU           = "DejaVuSans.ttf"
@@ -101,8 +103,16 @@ init python:
         gui.rebuild()
         renpy.restart_interaction()
 
+    DIUNI_NAME_COLORS = ("#F2AF84",)
+
+    def sync_diuni_color_flag():
+        color = normalize_hex_color(getattr(persistent, "inline_hover_text_color", None), None)
+        persistent.diuni_color_flag = color is not None and color in DIUNI_NAME_COLORS
+        return persistent.diuni_color_flag
+
     def set_inline_hover_text_color(value):
         persistent.inline_hover_text_color = normalize_hex_color(value, "#336600")
+        sync_diuni_color_flag()
         gui.rebuild()
         renpy.restart_interaction()
 
@@ -120,6 +130,7 @@ init python:
                 persistent.inline_hover_text_color = pref_value
             else:
                 setattr(persistent, pref_key, pref_value)
+            sync_diuni_color_flag()
             gui.rebuild()
             renpy.restart_interaction()
             return
@@ -128,6 +139,7 @@ init python:
             renpy.show_screen("preference_apply_scope_confirm", pref_key=pref_key, pref_value=pref_value)
             return
         _apply_fn(pref_key, pref_value, scope="all")
+        sync_diuni_color_flag()
         gui.rebuild()
         renpy.restart_interaction()
 
@@ -188,6 +200,7 @@ init python:
                 persistent.inline_hover_text_color = pref_value
             else:
                 setattr(persistent, pref_key, pref_value)
+        sync_diuni_color_flag()
         renpy.hide_screen("preference_apply_scope_confirm")
         gui.rebuild()
         renpy.restart_interaction()

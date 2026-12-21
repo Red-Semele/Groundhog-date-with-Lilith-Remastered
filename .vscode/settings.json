@@ -3,7 +3,8 @@
         "**/*.rpyc": true,
         "**/*.rpa": true,
         "**/*.rpymc": true,
-        "**/cache/": true
+        "**/cache/": true,
+        "game/cache/": true
     },
     "editor.tokenColorCustomizations": {
         "textMateRules": [
@@ -248,6 +249,12 @@
                 "scope": "renpy.meta.color.#ffffff",
                 "settings": {
                     "foreground": "#ffffff"
+                }
+            },
+            {
+                "scope": "renpy.meta.color.#2e9e44",
+                "settings": {
+                    "foreground": "#2e9e44"
                 }
             }
         ]

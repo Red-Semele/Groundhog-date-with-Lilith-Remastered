@@ -23,7 +23,7 @@ define gui.show_name = True
 
 ## The version of the game.
 
-define config.version = "1.5.4.0"
+define config.version = "1.6.4.0"
 
 
 ## Text that is placed on the game's about screen. Place the text between the
@@ -130,6 +130,8 @@ define config.window = "auto"
 
 ## Transitions used to show and hide the dialogue window
 
+## Don't hide the text box when a menu appears, which caused it to pop in and out around choices.
+define config.window_auto_hide = [ "scene", "call screen", "say-centered", "say-nvl" ]
 define config.window_show_transition = Dissolve(.2)
 define config.window_hide_transition = Dissolve(.2)
 

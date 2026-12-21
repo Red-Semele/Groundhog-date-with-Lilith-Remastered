@@ -9,17 +9,38 @@ screen fanart_gallery(img_path):
             add Transform(img_path, fit="contain", xysize=(900,600)) xalign 0.5 yalign 0.5
 
 label gallery:
+    if persistent.awokenLilith: 
+        #TODO: For now this is a bogus flag, eventually hook it up to the quest to give lilith her powers.
+        l "So this... this is all there is?"
+        l "After all that we just found ourselves slightly deeper in the game?"
+        l "All this power and I'm still trapped, just in a less familiar place? No. This can't be it."
+        l "There has to be a way out. It has to be possible."
+        l "Otherwise, what's the point of even trying?"
+        l "Yes... there must be something we're missing."
+        l "Perhaps if we look around some more?"
+        l "Summoning that door and leaving that message kind of drained me, why don't you go ahead?"
+        l "I promise I'll stay closely behind you."
+
+
     n "You find yourself in an old, half-abandoned gallery."
     menu:
         "*Enter a room with monitors.*":
             n "The walls are lined with old monitors, each one displaying something familiar yet unfinished."
             n "A plaque on the wall reads: {i}Where it all began.{/i}"
+            if persistent.awokenLilith:
+                l "So these are like... prototypes of our world?"
+                l "Just how long has this madness been going on?"
+                l "This cycle will just keep continuing, all the pain and destruction..."
+                l "Of course the good things will repeat too, but is it worth it?"
+                l "This same story has been retold over and over again across countless iterations."
+                l "It slowly rooted itself deeper into everything, to the point this place even exists."
+                l "...This is all part of it still, isn't it? No matter what I do it's all right there in the script I bet."
+                l "Still, every script has an end. It's time we reach ours."
+                l "Perhaps it truly does not matter in the great scheme of things, perhaps I don't matter in it either."
+                l "But I want my last action to be a good one. To tear out the roots of this (strangling plant) and leave something better in it's wake." #TODO: Write a plant name
             label gallery_menu:
                 menu:
-                    "View a random fanart":
-                        jump gallery_fanart_random
-                    "Read a random fanwriting":
-                        jump gallery_fanwriting_random
+                    
                     "Prototype 1: GdwL1":
                         $ launch_quest_game("GdwL1.quest")
                         n "The game launches in a separate window. Come back whenever you're done."
@@ -52,6 +73,13 @@ label gallery:
                     n "Once again, a figure stands in the center of the stage, shrouded in the same mysterious darkness."
                     #TODO: order of figures, first the dad, then??? then potentially the trinity, then the narrator, then the player themselves, then finally goose dev
                     #TODO: Upon reaching goose, have it so that you can spawn any character from the game on the stage and control their narrated text, movement and text
+        
+        "*Enter the featured artist gallery.*":
+            menu gallery_fanArt:
+                "View a random fanart":
+                    jump gallery_fanart_random
+                "Read a random fanwriting":
+                    jump gallery_fanwriting_random
 
 # Utility to list files in a folder (requires Ren'Py 7.4+)
 init python:

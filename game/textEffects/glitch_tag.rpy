@@ -33,6 +33,16 @@
 
 
 init python:
+    import _random
+
+    # Per-frame effects must not use renpy.random: it records every value in the rollback log,
+    # which then gets written into every save (this grew saves to hundreds of MB).
+    def fx_random(_rng=_random.Random()):
+        return _rng.random()
+
+    def fx_randint(low, high):
+        return low + int(fx_random() * (high - low + 1))
+
     class GlitchText(renpy.Displayable):
         def __init__(self, child, amount, **kwargs):
             super(GlitchText, self).__init__(**kwargs)
@@ -49,12 +59,12 @@ init python:
             render = renpy.Render(self.width, self.height)
             y = 0
             while y < self.height:
-                glitch_occurs = renpy.random.random() * 100 < self.amount
+                glitch_occurs = fx_random() * 100 < self.amount
                 if glitch_occurs:
-                    curr_height = renpy.random.randint(-10,10)
+                    curr_height = fx_randint(-10,10)
                 else:
-                    curr_height = renpy.random.randint(0,10)
-                curr_offset = renpy.random.randint(-10,10)
+                    curr_height = fx_randint(0,10)
+                curr_offset = fx_randint(-10,10)
                 curr_surface = child_render.subsurface((0,y,self.width,curr_height))
                 if glitch_occurs:
                     render.subpixel_blit(curr_surface, (curr_offset, y))
